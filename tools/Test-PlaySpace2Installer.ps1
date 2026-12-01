@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Version='2.0.0')
+param([string]$Version='2.0.0',[string]$PreviousVersion='2.0.0')
 $ErrorActionPreference='Stop'
 $workspace=Split-Path -Parent $PSScriptRoot
 $release=Join-Path $workspace "artifacts/releases/$Version"
@@ -79,20 +79,20 @@ try{
     Uninstall
     if((Test-Path -LiteralPath $exe) -or (Test-Path -LiteralPath $registry) -or -not(Test-Path -LiteralPath $unmanaged) -or -not(Test-Path -LiteralPath $marker)){throw 'Final uninstall did not preserve profile/unrelated data.'}
     $nativeUpgrade=$false
-    if($Version -ne '2.0.0'){
-        $nativeOldPayload=Join-Path $workspace 'artifacts/releases/2.0.0/app'
+    if($Version -ne $PreviousVersion){
+        $nativeOldPayload=Join-Path $workspace "artifacts/releases/$PreviousVersion/app"
         $nativeOldSetup=Join-Path $area 'native-old-setup'
         [void][IO.Directory]::CreateDirectory($nativeOldSetup)
-        & $compiler /DSmokeTest /DAppVersion=2.0.0 ('/DPayloadDir='+$nativeOldPayload) ('/DBuildOutput='+$nativeOldSetup) ('/DWebViewBootstrap='+(Join-Path $workspace 'artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe')) (Join-Path $workspace 'installer/PlaySpace2.iss') *> (Join-Path $area 'compile-native-old.log')
+        & $compiler /DSmokeTest ('/DAppVersion='+$PreviousVersion) ('/DPayloadDir='+$nativeOldPayload) ('/DBuildOutput='+$nativeOldSetup) ('/DWebViewBootstrap='+(Join-Path $workspace 'artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe')) (Join-Path $workspace 'installer/PlaySpace2.iss') *> (Join-Path $area 'compile-native-old.log')
         if($LASTEXITCODE -ne 0){throw 'Previous native smoke installer compilation failed.'}
-        Install (Join-Path $nativeOldSetup 'LauncherPlaySpace-2.0.0-Setup.exe')
-        if((Get-ItemProperty -LiteralPath $registry).DisplayVersion -ne '2.0.0'){throw 'Previous version registration mismatch.'}
+        Install (Join-Path $nativeOldSetup "LauncherPlaySpace-$PreviousVersion-Setup.exe")
+        if((Get-ItemProperty -LiteralPath $registry).DisplayVersion -ne $PreviousVersion){throw 'Previous version registration mismatch.'}
         Install $setup
         if((Get-ItemProperty -LiteralPath $registry).DisplayVersion -ne $Version -or (Get-FileHash -LiteralPath $exe).Hash -ne $expected -or -not(Test-Path -LiteralPath $marker)){throw 'Native upgrade verification failed.'}
         Uninstall
         $nativeUpgrade=$true
     }
-    $report=@{passed=$true;freshInstall=$true;uninstall=$true;legacyVersion='1.0.6';nativeVersion=$Version;legacyInPlaceUpgrade=$true;nativeInPlaceUpgrade=$nativeUpgrade;nativeRestartFlag=$true;legacyProgress=$true;profilePreserved=$true;unrelatedFilePreserved=$true;webviewRuntime='already present; missing-runtime bootstrap not executed';realInstallationUntouched=$true}
+    $report=@{passed=$true;freshInstall=$true;uninstall=$true;legacyVersion='1.0.6';nativeVersion=$Version;legacyInPlaceUpgrade=$true;nativeInPlaceUpgrade=$nativeUpgrade;previousNativeVersion=$PreviousVersion;nativeRestartFlag=$true;legacyProgress=$true;profilePreserved=$true;unrelatedFilePreserved=$true;webviewRuntime='already present; missing-runtime bootstrap not executed';realInstallationUntouched=$true}
     [IO.File]::WriteAllText((Join-Path $area 'report.json'),($report|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath (Join-Path $area 'report.json') -Destination (Join-Path $release 'installer-verification.json') -Force
     "PASS: isolated fresh install/uninstall, registered 1.0.6 -> $Version upgrade, native restart and data preservation."

@@ -2,7 +2,7 @@ import {t,useLanguage,setLanguage,currentLanguage,countGames,playtime} from './i
 import {version} from '../package.json';
 import {useEffect,useMemo,useState} from 'react';
 import {open} from '@tauri-apps/plugin-dialog';
-import {ArrowDownToLine,ArrowUpRight,Check,ChevronRight,Clock3,Compass,FolderOpen,Gamepad2,Grid2X2,Layers3,List,LoaderCircle,Monitor,Network,PanelTop,Play,Plus,Search,Settings2,ShieldCheck,SlidersHorizontal,Sparkles,Star,Tag,Trophy,Volume2,Wrench,X} from 'lucide-react';
+import {ArrowDownToLine,ArrowUpRight,Check,ChevronRight,Clock3,Compass,FolderOpen,Gamepad2,Grid2X2,Layers3,List,LoaderCircle,Monitor,Network,PanelTop,Play,Plus,Search,Settings2,ShieldCheck,SlidersHorizontal,Snowflake,Sparkles,Star,Tag,Trophy,Volume2,Wrench,X} from 'lucide-react';
 import {artwork,bootstrap,desktop,recommendations,request} from './api';
 import {filterGames,type Sort} from './library';
 import type {Bootstrap,Game,Recommendation,Tool} from './types';
@@ -11,6 +11,8 @@ import {Quotes} from './Quotes';
 import {ProjectLinks} from './ProjectLinks';
 import {enabled,syncRemote,useRemote} from './remote';
 import {RemoteAnnouncements} from './RemoteSettings';
+import {SeasonalBanner} from './SeasonalBanner';
+import {seasonalTheme, useSeasonalAppearance, type SeasonalTheme} from './seasonal';
 
 type Page='library'|'recommendations'|'mods'|'network'|'tools'|'settings';
 const navigation=[{id:'library',label:'Библиотека',icon:Layers3},{id:'recommendations',label:'Во что поиграть',icon:Compass},{id:'mods',label:'Мастерская модов',icon:Wrench},{id:'network',label:'Сеть / WARP',icon:Network},{id:'tools',label:'Инструменты',icon:SlidersHorizontal},{id:'settings',label:'Настройки',icon:Settings2}] as const;
@@ -24,6 +26,8 @@ export function App(){
   const remote=useRemote();
   const [activeTool,setActiveTool]=useState<string|null>(null);
   const [showQuotes,setShowQuotes]=useState(true);
+  const [appearance,setAppearance]=useState<SeasonalTheme | null>(desktop ? null : 'auto');
+  const {winter,greeting}=useSeasonalAppearance(appearance);
   const [data,setData]=useState<Bootstrap>({games:[],tools:[],legacyAvailable:false,profileFolder:''});
   const [page,setPage]=useState<Page>('library'),[query,setQuery]=useState(''),[pinned,setPinned]=useState(false),[source,setSource]=useState(''),[sort,setSort]=useState<Sort>('name');
   const [selected,setSelected]=useState<string|null>(null),[view,setView]=useState<'grid'|'list'|'details'>('grid'),[filters,setFilters]=useState(false);
@@ -53,7 +57,7 @@ export function App(){
   const sidebarGames=useMemo(()=>filterGames(data.games.filter(g=>!g.hidden),sidebarQuery,false,'','name'),[data.games,sidebarQuery]);
   const genres=useMemo(()=>[...new Set(catalogue.flatMap(g=>g.categories))].sort((a,b)=>a.localeCompare(b,'ru')),[catalogue]);
   const recommended=useMemo(()=>catalogue.filter(g=>(!genre||g.categories.includes(genre))&&g.name.toLocaleLowerCase('ru').includes(query.toLocaleLowerCase('ru'))),[catalogue,query,genre]);
-  async function refresh(){const next=await bootstrap();setData(next);if(next.notice)setNotice(next.notice);setSelected(id=>next.games.some(g=>g.id===id)?id:next.games[0]?.id??null);const prefs=await request<Record<string,unknown>>('workspace',{area:'settings',action:'get'});setShowQuotes(prefs.MemeQuotes!==false);document.documentElement.classList.toggle('reduce-motion',prefs.ReduceMotion===true);}
+  async function refresh(){const next=await bootstrap();setData(next);if(next.notice)setNotice(next.notice);setSelected(id=>next.games.some(g=>g.id===id)?id:next.games[0]?.id??null);const prefs=await request<Record<string,unknown>>('workspace',{area:'settings',action:'get'});setShowQuotes(prefs.MemeQuotes!==false);setAppearance(seasonalTheme(prefs.SeasonalTheme));document.documentElement.classList.toggle('reduce-motion',prefs.ReduceMotion===true);}
   async function run(label:string,action:()=>Promise<unknown>,reload=false){if(busy)return;setBusy(label);setError('');setNotice('');try{await action();if(reload)await refresh();setNotice(label===t("Подготовка запуска")?t("Команда запуска передана. Подготовка игры может занять некоторое время."):t("Готово"));}catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy('');}}
   useEffect(()=>{if(!desktop)return;void syncRemote().catch(()=>{});const timer=setInterval(()=>void syncRemote().catch(()=>{}),30000);return()=>clearInterval(timer);},[]);
   useEffect(()=>{if(desktop)void refresh().catch(e=>setError(String(e)));else setNotice(t("Предпросмотр интерфейса. Операции с играми доступны в настольном приложении."));},[]);
@@ -70,9 +74,10 @@ export function App(){
   function storeDetails(item:Recommendation){void run(t("Описание игры"),async()=>setDetails(await request('store_details',{id:item.id,language})));}
   const heading={library:'Твоя библиотека',recommendations:'Найди свой следующий мир',mods:'Сделай игру своей',network:'Сеть под контролем',tools:'Всё для твоих игр',settings:'Твоё пространство'}[page];
   const subtitle={library:'Любимые миры — всегда под рукой.',recommendations:'Выбирай по настроению, жанру и компании.',mods:'Моды, зависимости и наборы для поддерживаемых игр.',network:'Управление Cloudflare WARP и диагностика подключения.',tools:'Сохранения, графика, загрузки и обслуживание.',settings:'Подключения, оформление и параметры приложения.'}[page];
-  return <div className="app-shell">
+  return <div className={winter ? "app-shell winter-theme" : "app-shell"}>
+    {winter&&<div className="winter-snow" aria-hidden="true"/>}
     {activeTool==='controller'&&<NativeTools id="controller" title={data.tools.find(t=>t.id==='controller')?.title??'Режим большого экрана'} games={data.games} selectedId={selected} onSelect={setSelected} onClose={()=>setActiveTool(null)} onChanged={refresh}/>}
-    <aside className="sidebar"><div className="brand"><img src={remote.config.branding.logoPng?`data:image/png;base64,${remote.config.branding.logoPng}`:"/playspace.png"} alt=""/><div><strong>PlaySpace</strong><span>{remote.config.branding.tagline[language]}</span></div></div>
+    <aside className="sidebar"><div className="brand"><img src={remote.config.branding.logoPng?`data:image/png;base64,${remote.config.branding.logoPng}`:"/playspace.png"} alt=""/><div><strong>PlaySpace{winter&&<Snowflake className="winter-brand-mark" size={15} aria-hidden="true"/>}</strong><span>{remote.config.branding.tagline[language]}</span></div></div>
       <nav aria-label={t("Разделы")}>{navigation.filter(item=>enabled(item.id)).map(item=><button key={item.id} aria-label={t(item.label)} className={page===item.id?'active':''} aria-current={page===item.id?'page':undefined} onClick={()=>changePage(item.id)}><item.icon size={18}/><span>{t(item.label)}</span>{item.id==='library'&&<small>{data.games.length}</small>}</button>)}{enabled('deals')&&<button disabled={!!busy||!desktop} onClick={()=>tool('deals')}><Tag size={18}/><span>{t("Скидки и раздачи")}</span><ArrowUpRight size={13}/></button>}</nav>
       <section className="sidebar-library" aria-label={t("Быстрый выбор игры")}><div className="sidebar-section-title"><span>{t("МОЯ БИБЛИОТЕКА")}</span><button aria-label={t("Добавить игру в библиотеку")} disabled={!!busy||!desktop} onClick={()=>void add()}><Plus size={15}/></button></div><div className="search sidebar-search"><Search size={15}/><input aria-label={t("Фильтр боковой библиотеки")} placeholder={t("Фильтр библиотеки")} value={sidebarQuery} onChange={e=>setSidebarQuery(e.target.value)}/></div><div className="sidebar-game-list">{sidebarGames.map(g=><button key={g.id} className={selected===g.id&&page==='library'?'current':''} aria-label={t("Выбрать ")+g.name} aria-pressed={selected===g.id&&page==='library'} onClick={()=>chooseGame(g.id)}><span className="sidebar-game-art"><Artwork id={g.steamAppId} name={g.name} custom={{id:g.id,revision:g.customArtwork??''}}/></span><span>{g.name}</span>{g.isPinned&&<Star size={12} fill="currentColor"/>}</button>)}{!sidebarGames.length&&<p>{data.games.length?t("Игры не найдены"):t("Добавь свою первую игру")}</p>}</div></section>
       <ProjectLinks onError={setError}/>
@@ -80,6 +85,7 @@ export function App(){
     </aside>
     <div className="main-shell"><header className="topbar"><div className="crumb"><Gamepad2 size={17}/>PlaySpace <ChevronRight size={14}/><span>{t(navigation.find(n=>n.id===page)?.label??'')}</span></div><div className="header-actions"><select className="language-switch" aria-label={t('Язык')} value={language} onChange={e=>{const next=e.target.value as 'ru'|'en';setLanguage(next);setDetails(null);if(desktop)void request('workspace',{area:'settings',action:'save',value:{Language:next}}).catch(e=>setError(String(e)));}}><option value="ru">RU</option><option value="en">EN</option></select><button aria-label={t("Открыть загрузки")} title={t("Загрузки")} disabled={!!busy||!desktop} onClick={()=>tool('downloads')}><ArrowDownToLine size={18}/></button><button aria-label={t("Открыть настройки")} title={t("Настройки")} onClick={()=>changePage('settings')}><Settings2 size={18}/></button><span className="local-profile"><span className="status-dot"/>{t("Локальный профиль")}</span></div></header>
       <main className={page==='library'?'library-page':''}><section className="page-heading"><div><h1>{t(heading)}</h1>{page!=='library'&&<p>{t(subtitle)}</p>}</div>{page==='library'&&<div className="heading-actions"><button className="button" disabled={!!busy||!desktop||!data.legacyAvailable} onClick={()=>void run(t("Импорт библиотеки"),()=>request('import_legacy'),true)}><ArrowDownToLine size={16}/>{t("Импорт")}</button><button className="button" disabled={!!busy||!desktop} onClick={()=>void add()}><Plus size={17}/>{t("Добавить игру")}</button></div>}</section>
+        {greeting&&activeTool!=='controller'&&<SeasonalBanner/>}
         <RemoteAnnouncements/>{(error||notice||busy)&&<div role={error?'alert':'status'} className={`notice ${error?'error':''}`}>{busy?<LoaderCircle size={17} className="spin"/>:error?<X size={17}/>:<Check size={17}/>}<span>{t(error||busy||notice)}</span>{!busy&&<button aria-label={t("Закрыть уведомление")} onClick={()=>{setError('');setNotice('');}}><X size={15}/></button>}</div>}
         {activeTool&&activeTool!=='controller'&&<><nav className="workspace-tabs" aria-label={t('Инструменты игры')}>{data.tools.filter(item=>page==='mods'?['mods','graphics','saves','sounds'].includes(item.id):page==='network'?item.id==='network':page==='settings'?['settings','backup-settings','admin'].includes(item.id):item.id!=='controller').map(item=><button key={item.id} className={activeTool===item.id?'selected':''} aria-current={activeTool===item.id?'page':undefined} onClick={()=>tool(item.id)}>{t(item.title)}</button>)}</nav><NativeTools key={activeTool} id={activeTool} title={activeTool==='game'?'Параметры игры':data.tools.find(t=>t.id===activeTool)?.title??activeTool} games={data.games} selectedId={selected} onSelect={setSelected} onClose={()=>setActiveTool(null)} onChanged={refresh}/></>}
         <div hidden={!!activeTool&&activeTool!=='controller'}>

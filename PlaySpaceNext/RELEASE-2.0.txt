@@ -1,4 +1,4 @@
-PlaySpace 2.1.0 / Windows x64
+PlaySpace 2.2.0 / Windows x64
 
 Запустите LauncherPlaySpace.exe. Требуется Microsoft Edge WebView2 Runtime.
 Установщик проверяет WebView2 и при необходимости устанавливает Runtime
@@ -31,3 +31,12 @@ Windows code signing has not been established; system checks remain enabled.
 
 Robokassa RU: https://auth.robokassa.ru/merchant/Invoice/IYhjSKAkQEeZj7JPhZEHwA
 Robokassa EN: https://auth.robokassa.ru/merchant/Invoice/KL10bltZtkCT1pfk7R0EVQ
+
+Новогоднее оформление / New Year appearance
+В режиме «По сезону» зимняя тема работает с 1 декабря по 28 февраля.
+Поздравление появляется с 30 декабря по 5 января по местному времени.
+Тему можно выбрать в настройках. Снижение движения останавливает снег.
+
+Seasonal mode enables the winter theme from December 1 to February 28.
+The New Year greeting appears from December 30 to January 5 in local time.
+Choose the appearance in Settings. Reduced motion keeps the snow still.

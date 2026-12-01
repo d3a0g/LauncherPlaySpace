@@ -10,6 +10,12 @@ export function useLanguage():Language{useSyncExternalStore(fn=>{listeners.add(f
 export function currentLanguage(){return language;}
 document.documentElement.lang=language;
 const en:Record<string,string>={
+  'С Новым годом!':'Happy New Year!',
+  'Пусть в новом году будет больше времени на любимые игры.':'Here’s to more time with your favorite games.',
+  'Оформление':'Appearance',
+  'По сезону':'Seasonal',
+  'Новогоднее':'New Year',
+  'Обычное':'Classic',
 "Профили запуска":"Launch profiles",
 "Сохранить текущую графику и параметры запуска":"Save current graphics and launch arguments",
 "Дополнительные аргументы":"Extra arguments",

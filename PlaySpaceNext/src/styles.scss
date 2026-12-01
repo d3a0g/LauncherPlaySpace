@@ -2,7 +2,7 @@ $bg: #17181c;
 $panel: #202126;
 $line: #ffffff12;
 $muted: #9a9ca8;
-$accent: var(--remote-accent, #6d9cfa);
+$accent: var(--playspace-accent, var(--remote-accent, #6d9cfa));
 
 :root { font-family: 'Segoe UI', Inter, sans-serif; color: #eeeef2; background: $bg; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; color-scheme: dark; }
 * { box-sizing: border-box; }

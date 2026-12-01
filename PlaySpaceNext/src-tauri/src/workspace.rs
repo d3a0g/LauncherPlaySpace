@@ -60,6 +60,11 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
                             return Err("Unsupported language".into());
                         }
                     }
+                    "SeasonalTheme" => {
+                        if !matches!(x.as_str(), Some("auto" | "winter" | "classic")) {
+                            return Err("Unsupported seasonal theme".into());
+                        }
+                    }
                     "OfflineMode"
                     | "ReduceMotion"
                     | "HideWhilePlaying"

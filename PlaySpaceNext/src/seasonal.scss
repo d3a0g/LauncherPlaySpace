@@ -1,0 +1,302 @@
+﻿.app-shell.winter-theme {
+  --playspace-accent: #9cdecd;
+  --winter-base: #10191e;
+  --winter-chrome: #142329;
+  --winter-panel: #192a30;
+  --winter-raised: #20343a;
+  --winter-hover: #28434a;
+  --winter-input: #122026;
+  --winter-text: #eaf5f3;
+  --winter-muted: #a7c0c3;
+  --winter-line: #52727666;
+  --winter-selected: #254741;
+  --winter-gold: #f0c983;
+  isolation: isolate;
+  color: var(--winter-text);
+  background: radial-gradient(ellipse at 82% 0, #1a3033, transparent 680px), var(--winter-base);
+
+  .sidebar {
+    background: linear-gradient(170deg, #102229, #111b20 52%, #11181c);
+    border-color: var(--winter-line);
+  }
+
+  .brand strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .brand span { color: var(--winter-muted); }
+  .winter-brand-mark { color: var(--winter-gold); }
+
+  .topbar,
+  .statusbar {
+    background: var(--winter-chrome);
+    border-color: var(--winter-line);
+  }
+
+  .topbar {
+    position: relative;
+    isolation: isolate;
+    border-bottom-color: #e4c18544;
+    background: linear-gradient(110deg, var(--winter-chrome) 55%, #1c332f);
+
+    &::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0 0 0 auto;
+      width: min(280px, 42%);
+      background: url('/winter-banner.webp') right 32% / 260px auto no-repeat;
+      mask-image: linear-gradient(90deg, transparent, black);
+      opacity: .24;
+      pointer-events: none;
+      content: '';
+    }
+  }
+
+  :where(.crumb, .header-actions, .statusbar, .sidebar nav button, .sidebar-section-title,
+      .sidebar-bottom, .sidebar-game-list > button, .page-heading p, .section-meta,
+      .native-field, .native-toggle, .native-muted, .native-footer, .game-select,
+      .feature-banner p, .recommendation > span, .deal-native > small, .native-row p,
+      .native-row time, .mod-workshop__owner, .mod-workshop__description,
+      .mod-workshop__status, .mod-workshop__empty, .mod-workshop__hint,
+      .mod-workshop__header p, .mod-workshop__filters label, .mod-workshop__pagination) {
+    color: var(--winter-muted);
+  }
+
+  :where(.game-overview, .tool-card, .recommendation, .native-panel, .store-modal,
+      .filter-panel, .mod-workshop, .meme-quote, .deal-native, .empty-state, .count-badge,
+      .project-link:not(.project-link-donate), .native-section, .controller-games button,
+      .games-grid.rows .game-card, .tool-workspace .native-section) {
+    background: var(--winter-panel);
+    border-color: var(--winter-line);
+  }
+
+  .tool-workspace .native-panel { background: transparent; }
+
+  :where(.search, .view-switch, .mod-workshop__card, .mod-workshop__image),
+  select,
+  .native-content :is(input:not([type=checkbox]), select, textarea) {
+    background: var(--winter-input);
+    border-color: var(--winter-line);
+    color: var(--winter-text);
+  }
+
+  .language-switch { background: transparent; }
+  .modal-shade { background: #051313dc; }
+
+  :where(.tool-icon, .feature-icon, .empty-icon, .deal-placeholder, .tool-workspace .tags span,
+      .store-body .tags span, .project-link:not(.project-link-donate) .project-link-icon) {
+    background: var(--winter-raised);
+    color: var(--playspace-accent);
+  }
+
+  .feature-banner {
+    background: linear-gradient(115deg, var(--winter-raised), var(--winter-panel));
+    border-color: var(--winter-line);
+  }
+
+  .native-section fieldset {
+    border: 1px solid var(--winter-line);
+    border-radius: 6px;
+  }
+
+  .native-section legend {
+    padding-inline: 5px;
+    color: var(--winter-muted);
+  }
+
+  .controller-shade .native-panel {
+    position: relative;
+    isolation: isolate;
+    background: radial-gradient(ellipse at 85% 0, #203b39, transparent 700px), var(--winter-base);
+  }
+
+  .sidebar nav button.active,
+  .sidebar-game-list > button.current,
+  .workspace-tabs button.selected,
+  .view-switch button.selected,
+  .button.selected,
+  .game-card.chosen,
+  .games-grid.rows .game-card.chosen,
+  .controller-games button.selected {
+    color: var(--winter-text);
+    background: var(--winter-selected);
+    border-color: var(--playspace-accent);
+  }
+
+  .sidebar nav button.active svg,
+  .sidebar-game-list > button.current svg,
+  .native-header .eyebrow,
+  .native-content .file-path,
+  .game-stats > button,
+  .mod-workshop__open,
+  .detail-shortcuts button {
+    color: var(--playspace-accent);
+  }
+
+  .game-card.chosen .cover { box-shadow: 0 0 0 1px var(--playspace-accent); }
+  .cover .pin.pinned { color: var(--winter-gold); }
+  .controller-games button.selected { box-shadow: 0 0 24px #9cdecd30; }
+
+  .button {
+    background: var(--winter-raised);
+    border-color: var(--winter-line);
+  }
+
+  .button:hover:not(:disabled),
+  .workspace-tabs button:hover,
+  .tool-card:hover:not(:disabled),
+  .mod-workshop__card-button:hover:not(:disabled),
+  .project-link:not(.project-link-donate):hover {
+    background: var(--winter-hover);
+    border-color: var(--playspace-accent);
+  }
+
+  .button.primary {
+    color: #122923;
+    background: var(--playspace-accent);
+    border-color: #b2ecdd;
+  }
+
+  .button.primary:hover:not(:disabled) { background: #bbecdf; }
+
+  :is(.mod-workshop button, .mod-workshop input, .mod-workshop select):focus-visible,
+  .mod-workshop__card:has(button:focus-visible) {
+    outline-color: var(--playspace-accent);
+  }
+
+  .native-content progress,
+  .native-toggle input,
+  .cover-size input { accent-color: var(--playspace-accent); }
+
+  .status-dot { background: var(--playspace-accent); }
+
+  .notice:not(.error),
+  .remote-announcement {
+    color: var(--winter-text);
+    background: var(--winter-raised);
+    border-color: var(--winter-line);
+  }
+
+  .remote-announcement { border-left-color: var(--winter-gold); }
+}
+
+.winter-snow {
+  display: none;
+}
+
+.winter-theme .winter-snow {
+  position: fixed;
+  display: block;
+  inset: 56px 0 28px;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse at 85% 24%, #000 0 18%, #000a 57%, #0002);
+
+  &::before,
+  &::after {
+    position: absolute;
+    inset: calc(0px - var(--flake-y)) 0 0 calc(0px - var(--flake-x));
+    background-size: var(--flake-x) var(--flake-y);
+    animation: winter-drift var(--flake-speed) linear infinite;
+    content: '';
+  }
+
+  &::before {
+    --flake-x: 188px;
+    --flake-y: 162px;
+    --flake-speed: 36s;
+    background-image:
+      radial-gradient(circle at 27px 19px, #d7fff976 0 1px, transparent 2px),
+      radial-gradient(circle at 104px 62px, #e0fffd56 0 1px, transparent 2px),
+      radial-gradient(circle at 156px 119px, #cae9ef60 0 .8px, transparent 1.8px),
+      radial-gradient(circle at 64px 144px, #d7fff961 0 .6px, transparent 1.6px);
+  }
+
+  &::after {
+    --flake-x: 282px;
+    --flake-y: 213px;
+    --flake-speed: 49s;
+    background-image:
+      radial-gradient(circle at 49px 64px, #e3fff7a1 0 1.4px, #d8fff217 2.5px, transparent 4px),
+      radial-gradient(circle at 223px 140px, #e7fbff8c 0 1.7px, transparent 3.2px),
+      radial-gradient(circle at 114px 188px, #fff2d06b 0 1px, transparent 2.6px);
+  }
+
+  &.controller-snow {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+@keyframes winter-drift {
+  to { transform: translate(var(--flake-x), var(--flake-y)); }
+}
+
+.winter-banner {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  min-height: 124px;
+  margin-bottom: 20px;
+  overflow: hidden;
+  border: 1px solid #e6ca854d;
+  border-radius: 9px;
+  background: linear-gradient(110deg, #132930, #0d2029);
+
+  &::after {
+    position: absolute;
+    z-index: -2;
+    inset: 0 0 0 auto;
+    width: min(450px, 72%);
+    background: url('/winter-banner.webp') right center / auto 245% no-repeat;
+    mask-image: linear-gradient(90deg, transparent, black 44%);
+    pointer-events: none;
+    content: '';
+  }
+
+  &::before {
+    position: absolute;
+    z-index: -1;
+    inset: -72px 0 0 45%;
+    background-image:
+      radial-gradient(circle at 56px 27px, #d5faff9f 0 1px, transparent 2px),
+      radial-gradient(circle at 104px 59px, #fff5d38c 0 1.4px, transparent 2.5px),
+      radial-gradient(circle at 17px 17px, #dfedfb80 0 .7px, transparent 1.7px);
+    background-size: 137px 72px;
+    mask-image: linear-gradient(90deg, transparent, black 36%);
+    pointer-events: none;
+    content: '';
+    animation: winter-snowfall 9s linear infinite;
+  }
+}
+
+.winter-banner-copy {
+  padding: 18px 24px;
+  max-width: 62%;
+
+  h2 {
+    color: #ffebc5;
+    font-size: clamp(20px, 2.4vw, 30px);
+    letter-spacing: -.025em;
+    line-height: 1.12;
+  }
+
+  p {
+    color: #d3e6e9;
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+}
+
+@keyframes winter-snowfall {
+  to { transform: translateY(72px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-banner::before { animation: none; }
+}

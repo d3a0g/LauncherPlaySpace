@@ -288,6 +288,7 @@ pub fn prefs(profile: &Path) -> Result<Value> {
         ("Language", json!("ru")),
         ("OfflineMode", json!(false)),
         ("ReduceMotion", json!(false)),
+        ("SeasonalTheme", json!("auto")),
         ("CloseBehavior", json!(2)),
         ("DownloadLimitBytesPerSecond", json!(0)),
         ("HideWhilePlaying", json!(false)),
