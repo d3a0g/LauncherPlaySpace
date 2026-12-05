@@ -219,6 +219,11 @@ select { border: 1px solid #ffffff20; border-radius: 4px; background: #24262d; p
 .native-field { display: grid; gap: 8px; color: #a8b5ce; font-size: 11px; margin: 8px 0; min-width: 0; flex: 1; > input,>select { width: 100%; } }
 .native-toggle { display: flex; align-items: center; gap: 11px; color: #c1ccdf; font-size: 12px; min-height: 30px; input { accent-color: #8aa9e1; } }
 .native-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin: 17px 0; input { flex: 1; } }
+.evening-picks {
+  summary { cursor: pointer; font-weight: 650; svg { vertical-align: text-bottom; margin-inline-end: 4px; } }
+  .native-actions { align-items: end; }
+  .native-field { flex: 0 1 270px; margin: 0; }
+}
 .native-muted { color: #929db1; font-size: 11px; }
 .native-section { padding: 17px; border: 1px solid #ffffff14; border-radius: 6px; background: #24273188; margin: 16px 0; ul { max-height: 170px; overflow: auto; line-height: 1.8; } }
 .native-list { display: grid; gap: 8px; }

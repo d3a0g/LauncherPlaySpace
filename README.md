@@ -34,13 +34,13 @@ PlaySpace объединяет установленные игры Steam, Epic G
 Нужны **Windows 10/11 x64** и **Microsoft Edge WebView2 Runtime**. Игры и игровые клиенты устанавливаются отдельно. Среда .NET для PlaySpace не требуется.
 
 1. Открой [последний выпуск](https://github.com/d3a0g/playspace-releases/releases/latest).
-2. Скачай **LauncherPlaySpace-2.2.0-Setup.exe** и выполни установку.
+2. Скачай **LauncherPlaySpace-2.3.0-Setup.exe** и выполни установку.
 3. Запусти PlaySpace через ярлык. Исполняемый файл — **LauncherPlaySpace.exe**, нативное приложение Rust/Tauri.
 4. Найди установленные игры или добавь EXE вручную. RU/EN переключается в верхней панели.
 
-Для запуска без установщика скачай **LauncherPlaySpace-2.2.0-win-x64.zip**, распакуй полностью в отдельную папку и открой **LauncherPlaySpace.exe**. Профиль хранится отдельно от EXE: ZIP не делает пользовательские данные переносными.
+Для запуска без установщика скачай **LauncherPlaySpace-2.3.0-win-x64.zip**, распакуй полностью в отдельную папку и открой **LauncherPlaySpace.exe**. Профиль хранится отдельно от EXE: ZIP не делает пользовательские данные переносными.
 
-[Установка и импорт библиотеки](docs/2.0/INSTALLATION.md) · [Обновления](docs/2.0/UPDATES.md) · [Описание выпуска 2.2.0](docs/releases/2.2.0.md)
+[Установка и импорт библиотеки](docs/2.0/INSTALLATION.md) · [Обновления](docs/2.0/UPDATES.md) · [Описание выпуска 2.3.0](docs/releases/2.3.0.md)
 
 ## Скриншоты
 

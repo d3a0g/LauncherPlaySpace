@@ -2,11 +2,11 @@
 
 Игровой лаунчер Windows с интерфейсом **React / TypeScript / SCSS**, сборкой **Vite** и нативными службами **Rust / Tauri 2**. Библиотека, рекомендации, мастерская, графика, сохранения, сеть и настройки используют общую навигацию. C#-адаптер и .NET не требуются. Основной интерфейс и инструменты поддерживают RU/EN; отдельные технические сообщения могут оставаться на английском.
 
-[Продукт](../README.md) · [Документация](../docs/README.md) · [Изменения 2.2.0](../docs/releases/2.2.0.md) · [Скачать](https://github.com/d3a0g/playspace-releases/releases/latest)
+[Продукт](../README.md) · [Документация](../docs/README.md) · [Изменения 2.3.0](../docs/releases/2.3.0.md) · [Скачать](https://github.com/d3a0g/playspace-releases/releases/latest)
 
 ## Запуск готовой сборки
 
-Нужны Windows 10/11 x64 и WebView2 Runtime. Установи `LauncherPlaySpace-2.2.0-Setup.exe` либо распакуй `LauncherPlaySpace-2.2.0-win-x64.zip` и запусти **LauncherPlaySpace.exe**. Это нативный Rust EXE, переименованный при упаковке из Cargo-артефакта `playspace-next.exe`. Установка и обновления используют Inno Setup.
+Нужны Windows 10/11 x64 и WebView2 Runtime. Установи `LauncherPlaySpace-2.3.0-Setup.exe` либо распакуй `LauncherPlaySpace-2.3.0-win-x64.zip` и запусти **LauncherPlaySpace.exe**. Это нативный Rust EXE, переименованный при упаковке из Cargo-артефакта `playspace-next.exe`. Установка и обновления используют Inno Setup.
 
 [Установка и импорт](../docs/2.0/INSTALLATION.md)
 

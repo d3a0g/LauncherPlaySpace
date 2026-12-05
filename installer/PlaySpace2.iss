@@ -44,7 +44,14 @@ MinVersion=10.0.17763
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 DisableProgramGroupPage=yes
-WizardStyle=modern
+DisableWelcomePage=yes
+DisableReadyPage=yes
+DisableDirPage=no
+ShowLanguageDialog=no
+WizardStyle=modern dark
+WizardBackColor=#151824
+WizardSizePercent=128,120
+WizardSmallImageFile=..\PlaySpaceNext\public\playspace.png
 SetupIconFile=..\PlaySpaceNext\src-tauri\icons\playspace.ico
 UninstallDisplayIcon={app}\{#AppExe}
 CloseApplications=yes
@@ -87,6 +94,8 @@ Type: files; Name: "{group}\LauncherPlaySpace - Safe Mode.lnk"
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: UpdateRestartRequested
 
 [Code]
+#include "PlaySpaceInstallerUi.iss"
+
 const
   WebViewClient = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 
@@ -117,6 +126,7 @@ var
   ProgressFile: String;
 begin
   ProgressFile := ExpandConstant('{param:PLAYSPACEPROGRESS|}');
+  UpdateInstallerProgress(CurProgress, MaxProgress);
   if (ProgressFile <> '') and (MaxProgress > 0) then
     SaveStringToFile(ProgressFile, IntToStr(Round(100.0 * CurProgress / MaxProgress)), False);
 end;

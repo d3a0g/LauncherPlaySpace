@@ -1,3 +1,5 @@
+mod profiles;
+mod maintenance;
 use crate::{common::*, downloads, library::text};
 use serde_json::{json, Value};
 use std::os::windows::fs::OpenOptionsExt;
@@ -113,7 +115,11 @@ fn recover(root: &Path) -> Result<()> {
                     fs::copy(backup, target).map_err(err)?;
                 }
             } else if target.exists() {
-                if hash(&target)? != str(item, "hash") {
+                let digest = hash(&target)?;
+                if digest == str(item, "beforeHash") {
+                    continue;
+                }
+                if digest != str(item, "hash") {
                     return Err("Mod rollback target changed; recovery stopped".into());
                 }
                 if !str(item, "backup").is_empty() {
@@ -129,6 +135,15 @@ fn recover(root: &Path) -> Result<()> {
         }
     }
     fs::remove_file(path).map_err(err)?;
+    let token = str(&journal, "id");
+    if uuid::Uuid::parse_str(token).is_ok() {
+        let relative = format!(".playspace-mods/undo/{token}");
+        if journal["backupDir"] == relative {
+            if let Ok(backups) = safe(root, &relative) {
+                let _ = fs::remove_dir_all(backups);
+            }
+        }
+    }
     Ok(())
 }
 fn lock(root: &Path) -> Result<File> {
@@ -184,6 +199,17 @@ fn resolve(
     a: &Value,
     installed: &Value,
 ) -> Result<Vec<(Value, Value)>> {
+    resolve_plan(selected, version, catalog, a, installed, false)
+}
+
+fn resolve_plan(
+    selected: &str,
+    version: &str,
+    catalog: &Value,
+    a: &Value,
+    installed: &Value,
+    replace_dependencies: bool,
+) -> Result<Vec<(Value, Value)>> {
     let mut plan = vec![];
     let mut chosen = BTreeMap::new();
     let mut visiting = HashSet::new();
@@ -195,6 +221,7 @@ fn resolve(
         plan: &mut Vec<(Value, Value)>,
         chosen: &mut BTreeMap<String, String>,
         visiting: &mut HashSet<String>,
+        replace_dependencies: bool,
     ) -> Result<()> {
         if let Some(old) = chosen.get(id) {
             return if old == version || version.is_empty() {
@@ -207,9 +234,9 @@ fn resolve(
             if version.is_empty() || str(old, "Version") == version {
                 return Ok(());
             }
-            return Err(format!(
-                "Installed dependency has a different version: {id}"
-            ));
+            if !replace_dependencies {
+                return Err(format!("Installed dependency has a different version: {id}"));
+            }
         }
         if !visiting.insert(id.to_string()) {
             return Err(format!("Cyclic dependency: {id}"));
@@ -236,7 +263,7 @@ fn resolve(
             .filter_map(Value::as_str)
         {
             let (dep, ver) = dependency.rsplit_once('-').ok_or("Invalid dependency ID")?;
-            visit(dep, ver, cat, installed, plan, chosen, visiting)?;
+            visit(dep, ver, cat, installed, plan, chosen, visiting, replace_dependencies)?;
         }
         visiting.remove(id);
         chosen.insert(id.to_string(), str(v, "version_number").into());
@@ -251,6 +278,7 @@ fn resolve(
         &mut plan,
         &mut chosen,
         &mut visiting,
+        replace_dependencies,
     )?;
     if !str(a, "Loader").is_empty()
         && !chosen.contains_key(str(a, "Loader"))
@@ -265,6 +293,7 @@ fn resolve(
             &mut loader_plan,
             &mut chosen,
             &mut visiting,
+            replace_dependencies,
         )?;
         loader_plan.extend(plan);
         plan = loader_plan;
@@ -880,178 +909,12 @@ pub(crate) fn uninstall(root: &Path, package: &str) -> Result<Value> {
     }
     result
 }
-fn profiles(root: &Path, g: &Value, p: &Value) -> Result<Value> {
-    use sha2::{Digest, Sha256};
-    let area = safe(root, ".playspace-mods/profiles")?;
-    let fingerprint = format!(
-        "{:X}",
-        Sha256::digest(root.to_string_lossy().to_uppercase().as_bytes())
-    );
-    if str(p, "action") == "profile_list" {
-        let mut list = vec![];
-        if let Ok(dirs) = fs::read_dir(&area) {
-            for d in dirs.flatten() {
-                let path = d.path().join("profile.json");
-                if let Ok(v) = read(&path, Value::Null) {
-                    if v["RootHash"] == fingerprint {
-                        list.push(json!({"id":v["Id"],"name":v["Name"],"packages":v["State"]["Packages"].as_object().map(|a|a.len()).unwrap_or(0)}));
-                    }
-                }
-            }
-        }
-        return Ok(json!(list));
-    }
-    crate::saves::closed(g)?;
-    let _guard = lock(root)?;
-    recover(root)?;
-    let before = state(root)?;
-    if str(p, "action") == "profile_save" {
-        let name = str(p, "name").trim();
-        if name.is_empty() || name.chars().count() > 36 {
-            return Err("Profile name must contain 1–36 characters".into());
-        }
-        let token = id();
-        let point = area.join(&token);
-        let mut bytes = 0;
-        let result = (|| {
-            for (relative, file) in before["Files"].as_object().unwrap() {
-                let source = safe(root, relative)?;
-                if hash(&source)? != str(file, "Hash") {
-                    return Err("Mod files changed outside PlaySpace".into());
-                }
-                if file["Created"] != true {
-                    continue;
-                }
-                bytes += fs::metadata(&source).map_err(err)?.len();
-                if bytes > 512 * 1024 * 1024 {
-                    return Err("Mod profile exceeds 512 MB".into());
-                }
-                let target = safe(&point.join("files"), relative)?;
-                fs::create_dir_all(target.parent().unwrap()).map_err(err)?;
-                fs::copy(source, &target).map_err(err)?;
-                if hash(&target)? != str(file, "Hash") {
-                    return Err("Profile copy changed".into());
-                }
-            }
-            let v = json!({"Id":token,"Name":name,"RootHash":fingerprint,"State":before});
-            write(&point.join("profile.json"), &v)?;
-            Ok(json!({"saved":true,"id":token}))
-        })();
-        if result.is_err() && point.exists() {
-            no_links(&point)?;
-            fs::remove_dir_all(point).map_err(err)?;
-        }
-        return result;
-    }
-    let profile_id = str(p, "profile");
-    uuid::Uuid::parse_str(profile_id).map_err(err)?;
-    let point = area.join(profile_id);
-    let selected = read(&point.join("profile.json"), Value::Null)?;
-    if selected["RootHash"] != fingerprint {
-        return Err("Mod profile belongs to another game folder".into());
-    }
-    let mut after = selected["State"].clone();
-    let after_files = after["Files"].as_object().ok_or("Invalid mod profile")?;
-    for package in after["Packages"]
-        .as_object()
-        .ok_or("Invalid mod profile")?
-        .values()
-    {
-        for dependency in package["Dependencies"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            let (id, version) = dependency
-                .rsplit_once('-')
-                .ok_or("Invalid profile dependency")?;
-            if str(&after["Packages"][id], "Version") != version {
-                return Err("Missing mod profile dependency".into());
-            }
-        }
-    }
-    let mut paths: HashSet<String> = before["Files"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect();
-    paths.extend(after_files.keys().cloned());
-    let token = id();
-    let mut changes = vec![];
-    for relative in paths {
-        let old = &before["Files"][&relative];
-        let new = &after_files.get(&relative).unwrap_or(&Value::Null);
-        let target = safe(root, &relative)?;
-        if !old.is_null() && target.exists() && hash(&target)? != str(old, "Hash") {
-            return Err(format!("Modified mod file was preserved: {relative}"));
-        }
-        if old.is_null() && target.exists() && hash(&target)? != str(new, "Hash") {
-            return Err(format!("Existing file will not be overwritten: {relative}"));
-        }
-        if new.is_null() {
-            if old["Created"] != true || !target.exists() {
-                continue;
-            }
-            let backup = format!(".playspace-mods/undo/{token}-{}.bin", changes.len());
-            let file = safe(root, &backup)?;
-            fs::create_dir_all(file.parent().unwrap()).map_err(err)?;
-            fs::copy(&target, file).map_err(err)?;
-            changes.push(json!({"path":relative,"remove":true,"hash":old["Hash"],"backup":backup}));
-        } else if new["Created"] == true {
-            let payload = safe(&point.join("files"), &relative)?;
-            if hash(&payload)? != str(new, "Hash") {
-                return Err("Saved mod profile failed integrity verification".into());
-            }
-            if target.exists() && hash(&target)? == str(new, "Hash") {
-                continue;
-            }
-            let backup = if target.exists() {
-                let relative = format!(".playspace-mods/undo/{token}-{}.bin", changes.len());
-                let file = safe(root, &relative)?;
-                fs::create_dir_all(file.parent().unwrap()).map_err(err)?;
-                fs::copy(&target, file).map_err(err)?;
-                Some(relative)
-            } else {
-                None
-            };
-            changes.push(json!({"path":relative,"hash":new["Hash"],"beforeHash":old["Hash"],"backup":backup,"payload":payload}));
-        } else if !target.exists() || hash(&target)? != str(new, "Hash") {
-            return Err("Shared original library is unavailable".into());
-        }
-    }
-    if p["confirmed"] != true {
-        return Ok(
-            json!({"changes":changes.iter().map(|c|json!({"path":c["path"],"action":if c["remove"]==true{"remove"}else{"write"}})).collect::<Vec<_>>()}),
-        );
-    }
-    let journal = safe(root, ".playspace-mods/native-pending.json")?;
-    write(&journal, &json!({"id":token,"changes":changes}))?;
-    let result = (|| {
-        for change in &changes {
-            let target = safe(root, str(change, "path"))?;
-            if change["remove"] == true {
-                fs::remove_file(target).map_err(err)?;
-            } else {
-                let payload = Path::new(str(change, "payload"));
-                if hash(payload)? != str(change, "hash") {
-                    return Err("Profile payload changed".into());
-                }
-                atomic(&target, &fs::read(payload).map_err(err)?)?;
-            }
-        }
-        after["Transaction"] = json!(token);
-        write(&safe(root, ".playspace-mods/installed.json")?, &after)?;
-        Ok(json!({"activated":selected["Name"]}))
-    })();
-    if result.is_err() {
-        recover(root)?;
-    } else {
-        fs::remove_file(journal).map_err(err)?;
-    }
-    result
+const MAX_BUILD_PACKAGES: usize = 128;
+
+fn shareable_packages(packages: &serde_json::Map<String, Value>) -> impl Iterator<Item = &Value> {
+    packages.values().filter(|package| str(package, "Version") != "local")
 }
+
 fn build_plan(profile:&Path, root:&Path, adapter:&Value, kind:&str, p:&Value) -> Result<Vec<(Value,Value)>> {
     if kind != "thunderstore" { return Err("Build sharing requires Thunderstore".into()); }
     let path = Path::new(str(p,"path"));
@@ -1061,7 +924,7 @@ fn build_plan(profile:&Path, root:&Path, adapter:&Value, kind:&str, p:&Value) ->
         return Err("This build belongs to a different game or format".into());
     }
     let packages = manifest["packages"].as_array().ok_or("Invalid build manifest")?;
-    if packages.is_empty() || packages.len() > 128 { return Err("Build must contain 1–128 packages".into()); }
+    if packages.is_empty() || packages.len() > MAX_BUILD_PACKAGES { return Err("Build must contain 1–128 packages".into()); }
     let catalog = catalog(profile,adapter,false)?;
     let mut installed = state(root)?;
     let mut plan = Vec::new();
@@ -1113,8 +976,14 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
         return crate::os::open_url(&format!("steam://url/CommunityFilePage/{item}"));
     }
     let root = root(&g, &a, kind)?;
+    if matches!(action, "maintenance_verify" | "maintenance_plan" | "maintenance_apply") {
+        if kind != "thunderstore" {
+            return Err("Mod maintenance requires Thunderstore".into());
+        }
+        return maintenance::handle(profile, &root, &g, &a, p);
+    }
     if action.starts_with("profile_") {
-        return profiles(&root, &g, p);
+        return profiles::handle(&root, &g, kind, p);
     }
     if action == "catalog" {
         let catalog = catalog(profile, &a, p["refresh"] == true)?;
@@ -1152,11 +1021,15 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
     }
     if action == "build_export" {
         if kind != "thunderstore" { return Err("Build sharing requires Thunderstore".into()); }
-        let installed = state(&root)?;
-        let packages: Vec<_> = installed["Packages"].as_object().unwrap().values()
-            .filter(|package| str(package,"Version") != "local")
-            .map(|package| json!({"id":package["Id"],"version":package["Version"]})).collect();
+        let selected = match p.get("profile") {
+            Some(profile) => profiles::saved_state(&root, profile.as_str().ok_or("Choose a saved mod build")?)?,
+            None => state(&root)?,
+        };
+        let packages: Vec<_> = shareable_packages(selected["Packages"].as_object().unwrap())
+            .map(|package| json!({"id":package["Id"],"version":package["Version"]}))
+            .collect();
         if packages.is_empty() { return Err("No shareable Thunderstore packages installed".into()); }
+        if packages.len() > MAX_BUILD_PACKAGES { return Err("Build must contain 1–128 packages".into()); }
         let path = Path::new(str(p,"path"));
         if path.extension().and_then(|e|e.to_str()) != Some("json") { return Err("Select a JSON file".into()); }
         return write(path,&json!({"schema":1,"community":a["Community"],"packages":packages}))

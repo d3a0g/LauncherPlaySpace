@@ -353,6 +353,152 @@ fn profiles_switch_owned_files_without_touching_game_files() {
 }
 
 #[test]
+fn export_saved_thunderstore_build_uses_snapshot_and_existing_import() {
+    let (area, sender, mut game) = area();
+    game["SteamAppId"] = json!("1966720");
+    library::save(&sender, &[game.clone()]).unwrap();
+    let root = Path::new(game["InstallDirectory"].as_str().unwrap());
+    let sender_mod = |action: &str, mut payload: Value| {
+        payload["id"] = game["LibraryId"].clone();
+        payload["action"] = json!(action);
+        mods::handle(&sender, &payload)
+    };
+    let payload = area.join("fixture.txt");
+    fs::write(&payload, b"fixture data").unwrap();
+    mods::apply(root, &[
+        ("Test-Sample".into(), "1.0.0".into(), vec![], [("sample.dat".into(), payload.clone())].into()),
+        ("Local-Fixture".into(), "local".into(), vec![], [("local.dat".into(), payload.clone())].into()),
+    ]).unwrap();
+    let saved = sender_mod("profile_save", json!({"name":"Co-op"})).unwrap()["id"].clone();
+    sender_mod("uninstall", json!({"package":"Test-Sample"})).unwrap();
+    let local_only = sender_mod("profile_save", json!({"name":"Local ZIP"})).unwrap()["id"].clone();
+    mods::apply(root, &[
+        ("Test-Sample".into(), "2.0.0".into(), vec![], [("sample.dat".into(), payload)].into()),
+    ]).unwrap();
+
+    let shared = area.join("Co-op.json");
+    let live = area.join("Current.json");
+    let missing = area.join("Missing.json");
+    let before = fs::read(root.join(".playspace-mods/installed.json")).unwrap();
+    assert_eq!(sender_mod("build_export", json!({"profile":saved,"path":shared})).unwrap()["exported"], 1);
+    sender_mod("build_export", json!({"path":live})).unwrap();
+    assert!(sender_mod("build_export", json!({"profile":local_only,"path":missing})).is_err());
+    assert!(sender_mod("build_export", json!({"profile":id(),"path":missing})).is_err());
+    assert!(!missing.exists());
+    assert_eq!(fs::read(root.join(".playspace-mods/installed.json")).unwrap(), before);
+    assert_eq!(read(&shared, Value::Null).unwrap(), json!({
+        "schema":1,"community":"lethal-company","packages":[{"id":"Test-Sample","version":"1.0.0"}],
+    }));
+    assert_eq!(read(&live, Value::Null).unwrap()["packages"][0]["version"], "2.0.0");
+
+    let recipient = area.join("recipient");
+    let recipient_game = area.join("recipient-game");
+    fs::create_dir(&recipient).unwrap();
+    fs::create_dir(&recipient_game).unwrap();
+    game["InstallDirectory"] = json!(recipient_game);
+    game["ExePath"] = json!(recipient_game.join("game.exe"));
+    library::save(&recipient, &[game.clone()]).unwrap();
+    write(&recipient.join("preferences.json"), &json!({"OfflineMode":true})).unwrap();
+    write(&recipient.join("mod-catalog/lethal-company.json"), &json!([
+        {"owner":"Test","name":"Sample","versions":[
+            {"version_number":"2.0.0","dependencies":[]},
+            {"version_number":"1.0.0","dependencies":[]},
+        ]},
+        {"owner":"BepInEx","name":"BepInExPack","versions":[{"version_number":"5.4.22","dependencies":[]}]}
+    ])).unwrap();
+    let plan = mods::handle(&recipient, &json!({"id":game["LibraryId"],"action":"build_plan","path":shared})).unwrap();
+    assert_eq!(plan[0]["id"], "BepInEx-BepInExPack");
+    assert_eq!(plan[1]["id"], "Test-Sample");
+    assert_eq!(plan[1]["version"], "1.0.0");
+    assert!(!recipient_game.join(".playspace-mods/installed.json").exists());
+}
+
+#[test]
+fn thunderstore_build_switch_reviews_differences_and_restores_previous() {
+    let (area, profile, mut game) = area();
+    game["SteamAppId"] = json!("1966720");
+    library::save(&profile, &[game.clone()]).unwrap();
+    let root = Path::new(game["InstallDirectory"].as_str().unwrap());
+    let command = |action: &str, mut payload: Value| {
+        payload["id"] = game["LibraryId"].clone();
+        payload["kind"] = json!("thunderstore");
+        payload["action"] = json!(action);
+        mods::handle(&profile, &payload)
+    };
+    let sample = "BepInEx/plugins/Fixture/Sample.dll";
+    let extras = "BepInEx/plugins/Fixture/Extras.dll";
+    let old = area.join("old.txt");
+    let new = area.join("new.txt");
+    fs::write(&old, "old mod bytes").unwrap();
+    fs::write(&new, "new mod bytes").unwrap();
+    mods::apply(root, &[
+        ("Test-Sample".into(), "1.0.0".into(), vec![], [(sample.into(), old.clone())].into()),
+        ("Test-OldExtra".into(), "1.0.0".into(), vec![], [("old-extra.dll".into(), old.clone())].into()),
+    ]).unwrap();
+    let from = command("profile_save", json!({"name":"Co-op"})).unwrap()["id"].clone();
+    command("uninstall", json!({"package":"Test-Sample"})).unwrap();
+    command("uninstall", json!({"package":"Test-OldExtra"})).unwrap();
+    mods::apply(root, &[
+        ("Test-Sample".into(), "2.0.0".into(), vec![], [(sample.into(), new.clone())].into()),
+        ("Test-Extras".into(), "1.0.0".into(), vec!["Test-Sample-2.0.0".into()], [(extras.into(), new.clone())].into()),
+    ]).unwrap();
+    let to = command("profile_save", json!({"name":"Solo"})).unwrap()["id"].clone();
+    let comparison = command("profile_compare", json!({"baseline":from,"profile":to})).unwrap();
+    assert_eq!(comparison["packages"], json!([
+        {"id":"Test-Extras","from":null,"to":"1.0.0"},
+        {"id":"Test-OldExtra","from":"1.0.0","to":null},
+        {"id":"Test-Sample","from":"1.0.0","to":"2.0.0"},
+    ]));
+    assert_eq!(comparison["dependencies"], json!([]));
+
+    let broken_path = root.join(format!(".playspace-mods/profiles/{}/profile.json", from.as_str().unwrap()));
+    let original = read(&broken_path, Value::Null).unwrap();
+    let mut broken = original.clone();
+    broken["State"]["Packages"]["Test-Sample"]["Dependencies"] = json!(["Test-Missing-3.0.0"]);
+    write(&broken_path, &broken).unwrap();
+    fs::write(root.join("old-extra.dll"), "unmanaged").unwrap();
+    let flagged = command("profile_switch", json!({"profile":from})).unwrap();
+    assert_eq!(flagged["dependencies"][0]["dependency"], "Test-Missing-3.0.0");
+    assert_eq!(flagged["conflicts"][0], json!({"kind":"unmanaged","path":"old-extra.dll","owners":["Test-OldExtra"]}));
+    assert!(command("profile_switch", json!({"profile":from,"confirmed":true,"review":flagged["review"]})).is_err());
+    assert_eq!(fs::read_to_string(root.join("old-extra.dll")).unwrap(), "unmanaged");
+    fs::remove_file(root.join("old-extra.dll")).unwrap();
+    write(&broken_path, &original).unwrap();
+
+    let undo = root.join(".playspace-mods/undo");
+    let backup_count = || fs::read_dir(&undo).unwrap().count();
+    let backups = backup_count();
+    let review = command("profile_switch", json!({"profile":from})).unwrap();
+    assert_eq!(backup_count(), backups);
+    assert_eq!(review["changes"].as_array().unwrap().len(), 3);
+    assert_eq!(fs::read_to_string(root.join(sample)).unwrap(), "new mod bytes");
+    mods::apply(root, &[("Test-Later".into(), "1.0.0".into(), vec![], [("later.dll".into(), new)].into())]).unwrap();
+    assert_eq!(
+        command("profile_switch", json!({"profile":from,"confirmed":true,"review":review["review"]})).unwrap_err(),
+        "The build changed. Review its plan again"
+    );
+    assert!(root.join("later.dll").exists());
+    let fresh = command("profile_switch", json!({"profile":from})).unwrap();
+    command("profile_switch", json!({"profile":from,"confirmed":true,"review":fresh["review"]})).unwrap();
+    assert_eq!(fs::read_to_string(root.join(sample)).unwrap(), "old mod bytes");
+    assert!(!root.join(extras).exists());
+    assert!(!root.join("later.dll").exists());
+    let overview = command("profile_overview", json!({})).unwrap();
+    assert_eq!(overview["previous"], true);
+    assert_eq!(overview["profiles"].as_array().unwrap().len(), 2);
+
+    let review = command("profile_rollback", json!({})).unwrap();
+    command("profile_rollback", json!({"confirmed":true,"review":review["review"]})).unwrap();
+    assert_eq!(fs::read_to_string(root.join(sample)).unwrap(), "new mod bytes");
+    assert!(root.join(extras).exists());
+    assert!(root.join("later.dll").exists());
+    assert!(!root.join("old-extra.dll").exists());
+    assert_eq!(command("profile_overview", json!({})).unwrap()["previous"], false);
+    assert_eq!(backup_count(), backups);
+    assert_eq!(fs::read(root.join("fixture.exe")).unwrap(), b"not executable, file-operation fixture only");
+}
+
+#[test]
 fn transfer_verifies_copy_and_retains_original_and_metadata() {
     let (root, profile, g) = area();
     let destination = root.join("destination");

@@ -12,6 +12,7 @@ import {ProjectLinks} from './ProjectLinks';
 import {enabled,syncRemote,useRemote} from './remote';
 import {RemoteAnnouncements} from './RemoteSettings';
 import {SeasonalBanner} from './SeasonalBanner';
+import {EveningPicks} from './EveningPicks';
 import {seasonalTheme, useSeasonalAppearance, type SeasonalTheme} from './seasonal';
 
 type Page='library'|'recommendations'|'mods'|'network'|'tools'|'settings';
@@ -90,6 +91,9 @@ export function App(){
         {activeTool&&activeTool!=='controller'&&<><nav className="workspace-tabs" aria-label={t('Инструменты игры')}>{data.tools.filter(item=>page==='mods'?['mods','graphics','saves','sounds'].includes(item.id):page==='network'?item.id==='network':page==='settings'?['settings','backup-settings','admin'].includes(item.id):item.id!=='controller').map(item=><button key={item.id} className={activeTool===item.id?'selected':''} aria-current={activeTool===item.id?'page':undefined} onClick={()=>tool(item.id)}>{t(item.title)}</button>)}</nav><NativeTools key={activeTool} id={activeTool} title={activeTool==='game'?'Параметры игры':data.tools.find(t=>t.id===activeTool)?.title??activeTool} games={data.games} selectedId={selected} onSelect={setSelected} onClose={()=>setActiveTool(null)} onChanged={refresh}/></>}
         <div hidden={!!activeTool&&activeTool!=='controller'}>
         {page==='library'&&game&&visible.some(g=>g.id===game.id)&&<GameOverview key={game.id} game={game} expanded={view==='details'} disabled={!!busy||!desktop} onLaunch={()=>launch(game)} onTool={tool} onStore={()=>storeDetails({id:game.steamAppId,name:game.name,categories:[]})}/>}
+        {page==='library'&&desktop&&data.games.some(item=>!item.hidden&&!!item.exePath)&&
+          <EveningPicks games={data.games} busy={!!busy} allowCatalogue={enabled('recommendations')}
+            onLaunch={target=>{chooseGame(target.id);launch(target);}}/>}
         {(page==='library'||page==='recommendations')&&<div className="toolbar"><div className="search"><Search size={17}/><input aria-label={t("Поиск игр")} placeholder={t("Поиск по названию…")} value={query} onChange={e=>{setQuery(e.target.value);setLimit(24);}}/>{query&&<button aria-label={t("Очистить поиск")} onClick={()=>setQuery('')}><X size={16}/></button>}</div>
           {page==='library'?<><button className={`button ${pinned?'selected':''}`} aria-pressed={pinned} onClick={()=>setPinned(!pinned)}><Star size={16}/>{t("Закреплённые")}</button><button className={`button ${filters?'selected':''}`} aria-expanded={filters} onClick={()=>setFilters(!filters)}><SlidersHorizontal size={16}/>{t("Фильтры")}{(source||sort!=='name')&&<span className="filter-dot"/>}</button><div className="view-switch" aria-label={t("Вид библиотеки")}><button aria-label={t("Сетка")} title={t("Сетка")} aria-pressed={view==='grid'} className={view==='grid'?'selected':''} onClick={()=>setView('grid')}><Grid2X2 size={18}/></button><button aria-label={t("Список")} title={t("Список")} aria-pressed={rows} className={rows?'selected':''} onClick={()=>setView('list')}><List size={19}/></button><button aria-label={t("Подробно")} title={t("Подробно")} aria-pressed={view==='details'} className={view==='details'?'selected':''} onClick={()=>setView('details')}><PanelTop size={18}/></button></div></>:<select aria-label={t("Жанр")} value={genre} onChange={e=>{setGenre(e.target.value);setLimit(24);}}><option value="">{t("Все жанры")}</option>{genres.map(g=><option key={g} value={g}>{t(g)}</option>)}</select>}
         </div>}
