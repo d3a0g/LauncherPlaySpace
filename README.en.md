@@ -30,6 +30,14 @@ For the ZIP edition, extract the entire archive into its own folder and run `Lau
 
 [Installation](docs/2.0/INSTALLATION.md) · [Updates](docs/2.0/UPDATES.md) · [Compatibility](docs/2.4/COMPATIBILITY.md)
 
+## Support the project
+
+PlaySpace is a completely free project built with the enthusiasm of its developers and the support of its community. If you enjoy the app, you can contribute voluntarily to its development. Every contribution helps us improve PlaySpace and create new features.
+
+All features are free. Financial support is voluntary. PlaySpace has no required subscriptions, paid perks, or intrusive advertising.
+
+[Support via Robokassa](https://auth.robokassa.ru/merchant/Invoice/KL10bltZtkCT1pfk7R0EVQ) · [Robokassa QR codes](docs/support/README.md#in-english) · [Terms and recipient details in Russian](docs/legal/README.md) · [Public offer in Russian](docs/legal/support-offer.md)
+
 ## Development and community
 
 React, TypeScript, Vite, Rust, and Tauri. [Build](DEVELOPMENT.md) · [Architecture](docs/engineering/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md)

@@ -225,6 +225,12 @@ async function measure(name, millis = 8000) {
     await tool('Список').click();
     await page.locator('.games-grid.rows').waitFor();
     await tool('Сетка').click();
+    await tool('Фильтры').click();
+    const coverSize=page.getByRole('slider',{name:'Размер обложек',exact:true});
+    await coverSize.fill('240');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.games-grid')).getPropertyValue('--cover-width').trim()==='240px');
+    await coverSize.fill('165');
+    await tool('Фильтры').click();
     await tool('Избранное').click();
     assert((await cards.count())>0 && (await cards.count())<before);
     await tool('Все игры').click();
@@ -283,6 +289,10 @@ async function measure(name, millis = 8000) {
     await page.locator('.hero-backdrop .art-frame > img').waitFor({timeout:10000});
     await page.locator('.game-center-poster .art-frame > img').waitFor();
     await screenName('game-hub');
+    await page.locator('.game-properties').getByText('Steam App ID',{exact:true}).waitFor();
+    await page.locator('.game-properties').getByText('Путь запуска',{exact:true}).waitFor();
+    await page.locator('.game-tabs').getByRole('button',{name:'Графика',exact:true}).click();
+    await page.getByText('Профили производительности',{exact:true}).waitFor();
     await page.locator('.game-tabs').getByRole('button',{name:'Параметры игры',exact:true}).click();
     await page.getByLabel('Параметры запуска',{exact:true}).waitFor();
     await page.locator('.game-tabs').getByRole('button',{name:'Сохранения',exact:true}).click();
@@ -314,6 +324,53 @@ async function measure(name, millis = 8000) {
     await page.getByText('Steam ID',{exact:true}).waitFor();
     await page.getByRole('textbox',{name:'Поиск по настройкам'}).fill('');
     await screenName('settings');
+
+    await page.evaluate(()=>{
+      const original=window.fetch;
+      window.playSpaceProjectLinkCalls=[];
+      window.fetch=(input,init)=>{
+        let params;
+        try { params=JSON.parse(init?.body); } catch { /* Most fetches are unrelated to IPC. */ }
+        if(params?.operation==='project_link'){
+          window.playSpaceProjectLinkCalls.push(params.payload);
+          return Promise.resolve(new Response(JSON.stringify({opened:true}),{
+            headers:{'Content-Type':'application/json','Tauri-Response':'ok'},
+          }));
+        }
+        return original.call(window,input,init);
+      };
+      window.restorePlaySpaceFetch=()=>{window.fetch=original;};
+    });
+    try {
+      await page.locator('.sidebar .project-links').getByRole('button',{name:'Поддержать проект',exact:true}).click();
+      const support=page.getByRole('region',{name:'Добровольная поддержка PlaySpace',exact:true});
+      await support.getByText(/PlaySpace — полностью бесплатный проект/).waitFor();
+      assert.equal(await support.getByRole('listitem').count(),5);
+      const ru=support.getByRole('link',{name:'Поддержать через Robokassa',exact:true});
+      assert.equal(await ru.getAttribute('href'),'https://auth.robokassa.ru/merchant/Invoice/IYhjSKAkQEeZj7JPhZEHwA');
+      assert.deepEqual(await page.evaluate(()=>window.playSpaceProjectLinkCalls),[]);
+      await screenName('project-support-ru');
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:640,height:540,deviceScaleFactor:1,mobile:false});
+      assert(await support.evaluate(section=>section.scrollWidth<=section.clientWidth+1),'Support section overflows at 640px');
+      await screenName('project-support-narrow');
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:940,deviceScaleFactor:1,mobile:false});
+      await ru.click();
+      await support.getByRole('link',{name:'Оферта и реквизиты',exact:true}).click();
+      await page.locator('.language-switch').selectOption('en');
+      const en=page.getByRole('link',{name:'Support via Robokassa',exact:true});
+      assert.equal(await en.getAttribute('href'),'https://auth.robokassa.ru/merchant/Invoice/KL10bltZtkCT1pfk7R0EVQ');
+      await en.click();
+      await screenName('project-support-en');
+      await page.waitForFunction(()=>window.playSpaceProjectLinkCalls.length===3);
+      assert.deepEqual(await page.evaluate(()=>window.playSpaceProjectLinkCalls),[
+        {id:'donate',language:'ru'},{id:'offer',language:'ru'},{id:'donate',language:'en'},
+      ]);
+    } finally {
+      await page.evaluate(()=>window.restorePlaySpaceFetch());
+      await page.locator('.language-switch').selectOption('ru');
+    }
+    note('support information, RU/EN Robokassa and voluntary native link activation');
+
     await tool('Сезонное оформление').click();
     await page.locator('#atmosphere-theme').selectOption('winter');
     await tool('Показать выбранную тему').click();

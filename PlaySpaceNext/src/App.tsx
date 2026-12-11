@@ -7,7 +7,7 @@ import {countGames,setLanguage,t,useLanguage} from './i18n';
 import {filterGames,type Sort} from './library';
 import type {Bootstrap,Game,Recommendation,Tool} from './types';
 import {Quotes} from './Quotes';
-import {ProjectLinks} from './ProjectLinks';
+import {ProjectLinks,ProjectSupport} from './ProjectLinks';
 import {enabled,syncRemote,useRemote} from './remote';
 import {RemoteAnnouncements} from './RemoteSettings';
 import {EveningPicks} from './EveningPicks';
@@ -40,6 +40,12 @@ const headings={library:'Библиотека',recommendations:'Рекоменд
 const libraryTools=['collections','duplicates','storage','history','transfer','game-updates'];
 const modTools=['mods','graphics','saves','sounds'];
 const settingTools=['settings','backup-settings','admin'];
+const settingsTabs=[
+  {id:'settings',label:'Общие'},
+  {id:'atmosphere',label:'Сезонное оформление'},
+  {id:'live-design',label:'Live Design'},
+  {id:'project-support',label:'Поддержать проект'},
+];
 const gamePageSize=48;
 const initialData:Bootstrap={games:[],tools:[],legacyAvailable:false,profileFolder:''};
 interface RuntimeView {sessions:{state:string}[];downloads:{state:string}[]}
@@ -64,6 +70,7 @@ export function App(){
   const [libraryFilter,setLibraryFilter]=useState<'all'|'installed'|'pinned'>('all');
   const [source,setSource]=useState(''),[sort,setSort]=useState<Sort>('name');
   const [mode,setMode]=useState<Mode>('grid'),[filters,setFilters]=useState(false);
+  const [coverSize,setCoverSize]=useState(165);
   const [pageIndex,setPageIndex]=useState(0);
   const [sidebarQuery,setSidebarQuery]=useState('');
   const [sidebarOpen,setSidebarOpen]=useState(()=>localStorage.getItem('playspace.sidebar')!=='closed');
@@ -204,7 +211,8 @@ export function App(){
     if(!enabled(id))return;
     if(id==='recommendations'){changePage('recommendations');return;}
     if(id!=='controller'){
-      setPage(modTools.includes(id)?'mods':id==='network'?'network':settingTools.includes(id)||id==='atmosphere'||id==='live-design'?'settings':'tools');
+      setPage(modTools.includes(id)?'mods':id==='network'?'network':
+        settingTools.includes(id)||settingsTabs.some(tab=>tab.id===id)?'settings':'tools');
       setCenter(false);
     }
     if(id!=='atmosphere')setPreview(undefined);
@@ -265,7 +273,7 @@ export function App(){
   const showCenter=page==='library'&&center&&game&&!toolOpen;
   const libraryHome=page==='library'&&!showCenter&&!toolOpen;
   const pageTitle=activeTool==='downloads'?'Загрузки':headings[page];
-  const coverWidth=mode==='compact'?116:162;
+  const coverWidth=mode==='compact'?116:coverSize;
   return <div className={`app-shell redesign-shell theme-${theme} ${sidebarOpen?'':'sidebar-collapsed'}`}
     data-atmosphere={theme} data-motion={motion} data-paused={paused} style={{'--theme-accent':settings.quality==='off'?undefined:themeArt?.accent} as CSSProperties}>
     <Atmosphere theme={theme} options={settings} motion={motion} paused={paused} art={themeArt}/>
@@ -319,7 +327,7 @@ export function App(){
           {!sidebarGames.length&&<p>{data.games.length?t('Игры не найдены'):t('Добавь свою первую игру')}</p>}</div></>}
       </section>}
       <div className="sidebar-tail">
-        <ProjectLinks onError={setError}/>
+        <ProjectLinks onError={setError} onSupport={()=>tool('project-support')}/>
         <button className="sidebar-bottom" aria-label={t('Режим большого экрана')} title={t('Режим большого экрана')}
           disabled={disabled} onClick={()=>tool('controller')}><Gamepad2 size={17}/><span>{t('Режим большого экрана')}</span></button>
         <button className="sidebar-bottom collapse-sidebar" title={t(sidebarOpen?'Свернуть навигацию':'Развернуть навигацию')}
@@ -348,16 +356,17 @@ export function App(){
           onLaunch={()=>launch(game)} onStore={()=>openStore(game)} renderSection={gameSection}/>}
         {toolOpen&&<>
           <nav className="workspace-tabs" aria-label={t('Инструменты игры')}>
-            {page==='settings'&&['settings','atmosphere','live-design'].map((id,i)=><button key={id}
+            {page==='settings'&&settingsTabs.map(({id,label})=><button key={id}
               className={activeTool===id?'selected':''} aria-current={activeTool===id?'page':undefined} onClick={()=>tool(id)}>
-              {t(['Общие','Сезонное оформление','Live Design'][i])}
+              {t(label)}
             </button>)}
             {data.tools.filter(item=>belongs(page,item)&&!(page==='settings'&&item.id==='settings')).map(item=><button key={item.id}
               className={activeTool===item.id?'selected':''} aria-current={activeTool===item.id?'page':undefined}
               onClick={()=>tool(item.id)}>{t(item.title)}</button>)}
           </nav>
           {activeTool==='atmosphere'?<AtmosphereSettings options={settings} theme={theme} preview={preview} onPreview={setPreview} onSave={saveAtmosphere}/>:
-            activeTool==='live-design'?<LiveDesignSettings channel={design} theme={theme} version={version}/>:renderTool(activeTool)}
+            activeTool==='live-design'?<LiveDesignSettings channel={design} theme={theme} version={version}/>:
+              activeTool==='project-support'?<ProjectSupport/>:renderTool(activeTool)}
         </>}
         {page==='performance'&&!toolOpen&&<Performance key={diagnosticGame+performanceTab} games={data.games} game={diagnosticGame}
           initial={performanceTab} onDoctor={()=>openDiagnostics('doctor',diagnosticGame)} onGraphics={id=>{setSelected(id);tool('graphics');}}/>}
@@ -384,6 +393,10 @@ export function App(){
             </div>
           </div>
           {filters&&<div className="filter-panel">
+            {mode==='grid'&&<label className="cover-size">{t('Размер обложек')}
+              <input type="range" min={135} max={240} step={5} value={coverSize}
+                onChange={event=>setCoverSize(Number(event.target.value))}/>
+            </label>}
             <label>{t('Умная коллекция')}<select value={smart} onChange={event=>setSmart(event.target.value)}>
               {(['','unplayed','stale','hidden','planned','playing','completed','paused']).map((id,i)=><option key={id} value={id}>
                 {t(['Все игры','Ещё не запускал','Давно не играл','Скрытые игры','Планирую','Прохожу','Пройдено','Отложено'][i])}</option>)}

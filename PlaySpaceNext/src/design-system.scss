@@ -87,3 +87,21 @@
 .settings-search { margin-block: 6px 12px; max-width: 380px; }
 .settings-sections { display: grid; gap: 12px; }
 .settings-sections :is(.native-section,.remote-settings) { margin: 0; }
+.project-support-sheet {
+  padding-bottom: 15px;
+  > p { max-width: 67ch; margin-block: 14px; color: var(--ps-muted); line-height: 1.6; }
+}
+.project-principles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 8px 26px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  font-size: 13px;
+}
+.project-principles li::marker { color: var(--playspace-accent); }
+.project-support-actions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+  .button { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
+}

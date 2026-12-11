@@ -97,12 +97,27 @@
 .redesign-shell .game-center .game-stats { flex-wrap: wrap; border: 1px solid var(--ps-border); border-radius: var(--ps-panel-radius); background: var(--ps-panel); padding: 12px; }
 .redesign-shell .game-center .game-stats > div:nth-child(3) { display: flex; }
 .redesign-shell .game-center .game-stats strong { color: var(--ps-text); }
+.redesign-shell .cover-size input { width: 140px; min-height: 24px; accent-color: var(--playspace-accent); }
+.game-properties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 10px 0 0;
+  padding: 12px;
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-panel-radius);
+  background: var(--ps-panel);
+  font-size: 12px;
+  > div { min-width: 0; }
+  dt { color: var(--ps-muted); }
+  dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+}
 @media (max-width: 850px) {
   .redesign-shell .atmosphere-banner { min-height: 150px; }
   .redesign-shell .atmosphere-banner.folded { min-height: 0; }
 }
 @media (max-width: 650px) {
-  .redesign-shell .games-grid { grid-template-columns: repeat(auto-fill,minmax(min(126px,100%),1fr)); gap: 8px; }
+  .redesign-shell .games-grid { gap: 8px; }
   .redesign-shell .games-grid.rows .cover { width: 63px; }
   .redesign-shell .atmosphere-banner-copy { width: 90%; }
   .redesign-shell .atmosphere-banner-copy h2 { font-size: 21px; }

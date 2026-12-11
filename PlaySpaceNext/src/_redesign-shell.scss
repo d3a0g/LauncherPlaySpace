@@ -89,6 +89,7 @@
 .redesign-shell .project-links { display: grid; gap: 2px; padding: 8px 8px 4px; }
 .redesign-shell .project-link {
   min-height: 35px; gap: 8px; padding: 4px 8px; border: 1px solid transparent; background: transparent;
+  text-align: left;
   &:hover { background: var(--ps-hover); border-color: var(--ps-border); }
   .project-link-icon { background: none; color: var(--ps-muted); height: 24px; width: 24px; }
   .project-link-copy strong { color: var(--ps-muted); font-size: 11px; }
@@ -96,7 +97,7 @@
 }
 .redesign-shell .sidebar-bottom { width: 100%; min-height: 36px; justify-content: flex-start; padding: 8px 16px; }
 .sidebar-collapsed .brand strong, .sidebar-collapsed .sidebar nav button span, .sidebar-collapsed .project-link-copy, .sidebar-collapsed .sidebar-bottom span { display: none; }
-.sidebar-collapsed .sidebar nav button, .sidebar-collapsed .sidebar-bottom { justify-content: center; padding-inline: 0; }
+.sidebar-collapsed .sidebar nav button, .sidebar-collapsed .sidebar-bottom, .sidebar-collapsed .project-link { justify-content: center; padding-inline: 0; }
 
 .redesign-shell .main-shell {
   grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-height: 0;

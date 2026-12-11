@@ -12,6 +12,7 @@
 | Разобраться в хранении и передаче данных | [Конфиденциальность](PRIVACY.md) · [Удалённые настройки](2.0/REMOTE-CONFIG.md) |
 | Собрать приложение | [Разработка](../DEVELOPMENT.md) · [Архитектура](engineering/ARCHITECTURE.md) · [Участие](../CONTRIBUTING.md) |
 | Связаться с проектом | [Telegram](https://t.me/PlaySpaceSupport_bot) · [GitHub Issues](https://github.com/d3a0g/LauncherPlaySpace/issues) · [Безопасность](../SECURITY.md) · [Условия поддержки](legal/README.md) |
+| Добровольно поддержать разработку | [Платёжные ссылки и QR-коды](support/README.md) · [Реквизиты и условия](legal/README.md) |
 
 [Архив интерфейсов](archive/README.md) · [Документация функций 1.x](features)
 

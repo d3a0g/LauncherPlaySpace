@@ -5,7 +5,7 @@ import {Artwork,canPlay,isInstalled} from './LibraryCards';
 import {enabled} from './remote';
 import type {Game} from './types';
 
-export type GameSection='overview'|'mods'|'performance'|'saves'|'game';
+export type GameSection='overview'|'mods'|'graphics'|'performance'|'saves'|'game';
 export function GameCenter({game,disabled,onBack,onLaunch,onStore,renderSection}:{
   game:Game;disabled:boolean;onBack:()=>void;onLaunch:()=>void;onStore:()=>void;
   renderSection:(id:Exclude<GameSection,'overview'>)=>ReactNode
@@ -15,6 +15,7 @@ export function GameCenter({game,disabled,onBack,onLaunch,onStore,renderSection}
   const tabs=[
     {id:'overview',label:'Обзор',available:true},
     {id:'mods',label:'Моды',available:installed&&enabled('mods')},
+    {id:'graphics',label:'Графика',available:installed&&enabled('graphics')},
     {id:'performance',label:'Производительность',available:enabled('performance')},
     {id:'saves',label:'Сохранения',available:installed&&enabled('saves')},
     {id:'game',label:'Параметры игры',available:true},
@@ -43,10 +44,14 @@ export function GameCenter({game,disabled,onBack,onLaunch,onStore,renderSection}
       {tabs.filter(tab=>tab.available).map(tab=><button key={tab.id} aria-current={tab.id===active?'page':undefined}
         className={tab.id===active?'selected':''} onClick={()=>setSection(tab.id)}>{t(tab.label)}</button>)}
     </nav>
-    {active==='overview'?<div className="game-stats">
+    {active==='overview'?<><div className="game-stats">
       <div><Clock3 size={19}/><span><small>{t('ВРЕМЯ В ИГРЕ')}</small><strong>{playtime(game.playedSeconds,game.playtime==='время не загружено')}</strong></span></div>
       <div><Gamepad2 size={19}/><span><small>{t('ПОСЛЕДНИЙ ЗАПУСК')}</small><strong>{lastPlayed}</strong></span></div>
       {!!game.steamAppId&&<div><Trophy size={19}/><span><small>{t('ДОСТИЖЕНИЯ')}</small><strong>{game.achievementSummary||t('Нет данных')}</strong></span></div>}
-    </div>:renderSection(active)}
+    </div><dl className="game-properties">
+      <div><dt>{t('Платформа')}</dt><dd>Windows</dd></div>
+      {!!game.steamAppId&&<div><dt>Steam App ID</dt><dd>{game.steamAppId}</dd></div>}
+      {!!game.exePath&&<div><dt>{t('Путь запуска')}</dt><dd>{game.exePath}</dd></div>}
+    </dl></>:renderSection(active)}
   </section>;
 }

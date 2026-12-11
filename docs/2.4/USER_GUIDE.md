@@ -15,3 +15,9 @@
 Для полной резервной копии закройте PlaySpace и сохраните папку performance из локального профиля. Записи находятся в sessions и diagnoses. Поставщика PresentMon можно подключить повторно через настройки.
 
 For a complete local backup, close PlaySpace and copy the performance folder from your PlaySpace profile. Recordings and reports are in sessions and diagnoses. Reconnect PresentMon from settings when needed.
+
+## Библиотека и поддержка / Library and support
+
+В сборке из ветки `main` размер обложек меняется в **Библиотека → Фильтры** при выборе обычной сетки. Путь запуска и Steam App ID показаны в обзоре игры, если они есть. Вкладка **Графика** открывает профиль выбранной установленной игры. Для добровольного перевода или просмотра реквизитов откройте **Настройки → Поддержать проект**. [Страница поддержки](../support/README.md)
+
+When built from `main`, the standard grid offers a **Library → Filters** slider for cover sizes. The game overview shows the launch path and Steam App ID when available. The **Graphics** tab opens the selected installed game's profile. See **Settings → Support the project** for the voluntary contribution link and recipient details. [Support page](../support/README.md)

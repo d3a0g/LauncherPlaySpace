@@ -30,6 +30,14 @@
 
 [Установка](docs/2.0/INSTALLATION.md) · [Обновления](docs/2.0/UPDATES.md) · [Совместимость](docs/2.4/COMPATIBILITY.md)
 
+## Поддержать проект
+
+PlaySpace — полностью бесплатный проект, который развивается благодаря энтузиазму разработчиков и поддержке сообщества. Если вам нравится приложение, вы можете добровольно поддержать его дальнейшее развитие. Любая поддержка помогает нам улучшать PlaySpace и создавать новые возможности.
+
+Скачивание и весь функционал стоят **0 ₽**. Поддержка добровольная. В PlaySpace нет обязательных подписок, платных преимуществ и навязчивой рекламы.
+
+[Поддержать через Robokassa](https://auth.robokassa.ru/merchant/Invoice/IYhjSKAkQEeZj7JPhZEHwA) · [QR-коды Robokassa](docs/support/README.md) · [Условия и реквизиты получателя](docs/legal/README.md) · [Публичная оферта](docs/legal/support-offer.md)
+
 ## Разработка и сообщество
 
 React, TypeScript, Vite, Rust и Tauri. [Сборка](DEVELOPMENT.md) · [Архитектура](docs/engineering/ARCHITECTURE.md) · [Участие](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md)
