@@ -41,7 +41,8 @@ let browser;
  assert.equal(cached.cached,true);assert.equal(cached.page,2);assert(cached.items.length>0);
  fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...preferences,OfflineMode:true}));
  const updateStatus=await ipc('app_update',{action:'status'});
- assert.equal(updateStatus.configured,true);assert.equal(updateStatus.version,'2.0.0');
+ assert.equal(updateStatus.configured,true);assert.equal(updateStatus.version,require('../package.json').version);
+ await assert.rejects(()=>ipc('app_update',{action:'check'}),/unavailable offline/);
  const offline=await ipc('mods',{id:gameId,action:'workshop_catalog',page:2,sort:'toprated',category:'Vehicle',refresh:true});
  assert.equal(offline.cached,true);assert.equal(offline.items[0].id,cached.items[0].id);
  for(const item of ['https://example.com','123/../../','']){assert(await ipc('mods',{id:gameId,action:'workshop_open',item}).then(()=>false,()=>true));}

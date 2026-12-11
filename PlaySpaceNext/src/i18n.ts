@@ -1,4 +1,5 @@
 import {useSyncExternalStore} from 'react';
+import {redesignStrings} from './redesignStrings';
 export type Language='ru'|'en';
 let language:Language=localStorage.getItem('playspace.language')==='en'?'en':'ru';
 const listeners=new Set<()=>void>();
@@ -10,6 +11,11 @@ export function useLanguage():Language{useSyncExternalStore(fn=>{listeners.add(f
 export function currentLanguage(){return language;}
 document.documentElement.lang=language;
 const en:Record<string,string>={
+  ...redesignStrings,
+  'Производительность':'Performance',
+  'Показания оборудования, история FPS и бенчмарки.':'Hardware readings, FPS history and benchmarks.',
+  'Проверка Windows, запуска игр и управляемых файлов.':'Check Windows, game launches and managed files.',
+  'Настройки Performance и Doctor':'Performance and Doctor settings',
   'Проверить сборку':'Check build',
   'Проверка сборки':'Build check',
   'Проверено файлов':'Files checked',

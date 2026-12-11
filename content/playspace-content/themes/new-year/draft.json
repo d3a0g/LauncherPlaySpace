@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "channel": "stable",
+  "revision": 1,
+  "publishedAt": "2026-12-09T09:00:00Z",
+  "minClient": "2.4.0",
+  "maxClient": null,
+  "requires": [
+    "atmosphere-v1",
+    "banner-variants-v1"
+  ],
+  "changelog": {
+    "ru": "Новогодняя сцена и баннер.",
+    "en": "New Year scene and banner."
+  },
+  "themes": [
+    {
+      "id": "new-year",
+      "version": 1,
+      "background": "christmas-room.webp",
+      "banner": "new-year-banner.webp",
+      "decoration": "fir-garland.webp",
+      "accent": "#bf9aff",
+      "light": 100,
+      "density": 100,
+      "variant": "wide",
+      "headline": {
+        "ru": "Новогодний сезон в PlaySpace",
+        "en": "New Year season in PlaySpace"
+      }
+    }
+  ],
+  "calendar": []
+}

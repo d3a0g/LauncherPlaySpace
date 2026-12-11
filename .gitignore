@@ -28,3 +28,18 @@ launcher-chat-recovered.txt
 docs/engineering/PROJECT-CONTEXT.md
 *.dpapi
 *.key
+
+# Local verification output and crash diagnostics
+PlaySpaceNext/playwright-report/
+PlaySpaceNext/blob-report/
+PlaySpaceNext/coverage/
+*.dmp
+*.stackdump
+*.tmp
+*.bak
+*.old
+*.backup
+
+# Local frontend tool caches
+PlaySpaceNext/.vite/
+PlaySpaceNext/.eslintcache

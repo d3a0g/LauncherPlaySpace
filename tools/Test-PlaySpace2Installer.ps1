@@ -1,8 +1,9 @@
 [CmdletBinding()]
-param([string]$Version='2.0.0',[string]$PreviousVersion='2.0.0')
+param([string]$Version='2.0.0',[string]$PreviousVersion='2.0.0',[string]$ResourcesRoot,[string]$ReleaseDirectory)
 $ErrorActionPreference='Stop'
 $workspace=Split-Path -Parent $PSScriptRoot
-$release=Join-Path $workspace "artifacts/releases/$Version"
+if(!$ResourcesRoot){$ResourcesRoot=$workspace}
+$release=if($ReleaseDirectory){[IO.Path]::GetFullPath($ReleaseDirectory)}else{Join-Path $workspace "artifacts/releases/$Version"}
 $payload=Join-Path $release 'app'
 $area=Join-Path $workspace ('artifacts/playspace2-installer-test-'+[Guid]::NewGuid().ToString('N'))
 $install=Join-Path $area 'installed'
@@ -14,11 +15,11 @@ $setupDir=Join-Path $area 'setup'
 $profile=Join-Path $area 'profile'
 [void][IO.Directory]::CreateDirectory($setupDir)
 [void][IO.Directory]::CreateDirectory($profile)
-[IO.File]::WriteAllText((Join-Path $profile 'preferences.json'),'{"Language":"ru","OfflineMode":true,"CloseBehavior":2}')
+[IO.File]::WriteAllText((Join-Path $profile 'preferences.json'),'{"Language":"ru","OfflineMode":true,"CloseBehavior":2,"SeasonalTheme":"winter","HomeBanner":true}')
 $marker=Join-Path $profile 'must-survive.txt';[IO.File]::WriteAllText($marker,'profile fixture must survive install and uninstall')
-$old=Join-Path $workspace 'artifacts/releases/1.0.6/app/LauncherPlaySpace.exe'
+$old=Join-Path $ResourcesRoot 'artifacts/releases/1.0.6/app/LauncherPlaySpace.exe'
 if(-not(Test-Path -LiteralPath $old)){throw 'Published 1.0.6 EXE fixture is required.'}
-& $compiler /DSmokeTest ('/DAppVersion='+$Version) ('/DPayloadDir='+$payload) ('/DBuildOutput='+$setupDir) ('/DWebViewBootstrap='+(Join-Path $workspace 'artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe')) (Join-Path $workspace 'installer/PlaySpace2.iss') *> (Join-Path $area 'compile-native.log')
+& $compiler /DSmokeTest ('/DAppVersion='+$Version) ('/DPayloadDir='+$payload) ('/DBuildOutput='+$setupDir) ('/DWebViewBootstrap='+(Join-Path $ResourcesRoot 'artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe')) (Join-Path $workspace 'installer/PlaySpace2.iss') *> (Join-Path $area 'compile-native.log')
 if($LASTEXITCODE -ne 0){throw 'Native smoke installer compilation failed.'}
 $setup=Join-Path $setupDir "LauncherPlaySpace-$Version-Setup.exe"
 $exe=Join-Path $install 'LauncherPlaySpace.exe'
@@ -79,20 +80,42 @@ try{
     Uninstall
     if((Test-Path -LiteralPath $exe) -or (Test-Path -LiteralPath $registry) -or -not(Test-Path -LiteralPath $unmanaged) -or -not(Test-Path -LiteralPath $marker)){throw 'Final uninstall did not preserve profile/unrelated data.'}
     $nativeUpgrade=$false
+    $preservedFiles=$false
     if($Version -ne $PreviousVersion){
-        $nativeOldPayload=Join-Path $workspace "artifacts/releases/$PreviousVersion/app"
+        $nativeOldPayload=Join-Path $ResourcesRoot "artifacts/releases/$PreviousVersion/app"
         $nativeOldSetup=Join-Path $area 'native-old-setup'
         [void][IO.Directory]::CreateDirectory($nativeOldSetup)
-        & $compiler /DSmokeTest ('/DAppVersion='+$PreviousVersion) ('/DPayloadDir='+$nativeOldPayload) ('/DBuildOutput='+$nativeOldSetup) ('/DWebViewBootstrap='+(Join-Path $workspace 'artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe')) (Join-Path $workspace 'installer/PlaySpace2.iss') *> (Join-Path $area 'compile-native-old.log')
+        & $compiler /DSmokeTest ('/DAppVersion='+$PreviousVersion) ('/DPayloadDir='+$nativeOldPayload) ('/DBuildOutput='+$nativeOldSetup) ('/DWebViewBootstrap='+(Join-Path $ResourcesRoot 'artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe')) (Join-Path $workspace 'installer/PlaySpace2.iss') *> (Join-Path $area 'compile-native-old.log')
         if($LASTEXITCODE -ne 0){throw 'Previous native smoke installer compilation failed.'}
+        $gameFolder=Join-Path $area 'fixture-game'
+        $gameId='23000000000000000000000000000001'
+        $saveDir=Join-Path $profile "game-backups/$gameId/23000000000000000000000000000002"
+        $mods=Join-Path $gameFolder '.playspace-mods'
+        foreach($dir in @($gameFolder,$saveDir,$mods)){[void][IO.Directory]::CreateDirectory($dir)}
+        $gameExe=Join-Path $gameFolder 'TestGame.exe'
+        [IO.File]::WriteAllText($gameExe,'Fixture path exists for the offline profile migration test.')
+        $steamGame=@(@{LibraryId=$gameId;Name='Migration test game';ExePath=$gameExe;InstallDirectory=$gameFolder;SteamAppId='620';SteamPlaytimeMinutes=126;AchievementSummary='2/5';PlayedSeconds=360;LaunchProfiles=@();migrationProof='preserve'})
+        $libraryFile=Join-Path $profile 'games.json'
+        $modFile=Join-Path $mods 'installed.json'
+        $snapshotFile=Join-Path $saveDir 'snapshot.json'
+        $preferences=Join-Path $profile 'preferences.json'
+        $files=@($libraryFile,$modFile,$snapshotFile,$preferences)
+        [IO.File]::WriteAllText($libraryFile,(ConvertTo-Json -InputObject $steamGame -Depth 6))
+        [IO.File]::WriteAllText($modFile,'{"Packages":{},"Files":{},"Proof":"preserve managed mod metadata"}')
+        [IO.File]::WriteAllText($snapshotFile,'{"Files":[],"Proof":"preserve backup metadata"}')
+        $before=@{};foreach($file in $files){$before[$file]=(Get-FileHash -LiteralPath $file).Hash}
         Install (Join-Path $nativeOldSetup "LauncherPlaySpace-$PreviousVersion-Setup.exe")
         if((Get-ItemProperty -LiteralPath $registry).DisplayVersion -ne $PreviousVersion){throw 'Previous version registration mismatch.'}
-        Install $setup
+        Install $setup -Restart
         if((Get-ItemProperty -LiteralPath $registry).DisplayVersion -ne $Version -or (Get-FileHash -LiteralPath $exe).Hash -ne $expected -or -not(Test-Path -LiteralPath $marker)){throw 'Native upgrade verification failed.'}
         Uninstall
+        foreach($file in $files){
+            if((Get-FileHash -LiteralPath $file).Hash -ne $before[$file]){throw 'Upgrade changed existing profile, Steam, mod or backup metadata.'}
+        }
+        $preservedFiles=$true
         $nativeUpgrade=$true
     }
-    $report=@{passed=$true;freshInstall=$true;uninstall=$true;legacyVersion='1.0.6';nativeVersion=$Version;legacyInPlaceUpgrade=$true;nativeInPlaceUpgrade=$nativeUpgrade;previousNativeVersion=$PreviousVersion;nativeRestartFlag=$true;legacyProgress=$true;profilePreserved=$true;unrelatedFilePreserved=$true;webviewRuntime='already present; missing-runtime bootstrap not executed';realInstallationUntouched=$true}
+    $report=@{passed=$true;freshInstall=$true;uninstall=$true;legacyVersion='1.0.6';nativeVersion=$Version;legacyInPlaceUpgrade=$true;nativeInPlaceUpgrade=$nativeUpgrade;fixtureLibrarySteamModsBackupsPreserved=$preservedFiles;previousNativeVersion=$PreviousVersion;nativeRestartFlag=$true;legacyProgress=$true;profilePreserved=$true;unrelatedFilePreserved=$true;webviewRuntime='already present; missing-runtime bootstrap not executed';realInstallationUntouched=$true}
     [IO.File]::WriteAllText((Join-Path $area 'report.json'),($report|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath (Join-Path $area 'report.json') -Destination (Join-Path $release 'installer-verification.json') -Force
     "PASS: isolated fresh install/uninstall, registered 1.0.6 -> $Version upgrade, native restart and data preservation."

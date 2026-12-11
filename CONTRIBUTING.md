@@ -1,6 +1,6 @@
 # Участие в разработке
 
-Для PlaySpace 2.0 нужны Windows x64, Node.js 22.12+ или 24, Rust stable (MSVC), Visual Studio Build Tools с C++ и Windows SDK, Microsoft Edge WebView2. Клонируйте репозиторий или скачайте исходники через Code → Download ZIP.
+Для PlaySpace 2.x нужны Windows x64, Node.js 22.12+ или 24, Rust stable (MSVC), Visual Studio Build Tools с C++ и Windows SDK, Microsoft Edge WebView2. Клонируйте репозиторий или скачайте исходники через Code → Download ZIP.
 
 ```powershell
 cd PlaySpaceNext
@@ -13,7 +13,7 @@ cd ..
 npm run tauri dev
 ```
 
-TypeScript проверяется Vitest, локальные службы — `cargo test`. Desktop-проверки в `PlaySpaceNext/tests` требуют Windows/WebView2 и Playwright; они используют отдельные профили и фиктивные игровые файлы. Сетевые проверки запускаются отдельно. Нельзя тестировать установку модов, перенос или восстановление на пользовательских играх без отдельного запроса.
+"npm run build" проверяет типы и собирает Vite. Vitest проверяет логику интерфейса. Локальные службы проверяет `cargo test`. Desktop-проверки в `PlaySpaceNext/tests` требуют Windows/WebView2 и Playwright; они используют отдельные профили и фиктивные игровые файлы. Сетевые проверки запускаются отдельно. Нельзя тестировать установку модов, перенос или восстановление на пользовательских играх без отдельного запроса.
 
 Для ошибки создайте Issue с версией, названием игры и шагами воспроизведения. Для изменений откройте pull request: опишите результат и выполненные проверки. Новому адаптеру модов нужны проверка путей, резервная копия и откат. Не обещайте поддержку всех игр или гарантированный FPS.
 

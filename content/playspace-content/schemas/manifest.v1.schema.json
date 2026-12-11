@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PlaySpace Live Design signed payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "channel",
+    "revision",
+    "publishedAt",
+    "minClient",
+    "requires",
+    "changelog",
+    "assets",
+    "themes",
+    "calendar"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "channel": {
+      "const": "stable"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000
+    },
+    "publishedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "minClient": {
+      "type": "string",
+      "pattern": "^\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}$"
+    },
+    "maxClient": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^\\d{1,5}\\.\\d{1,5}\\.\\d{1,5}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requires": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "enum": [
+          "atmosphere-v1",
+          "banner-variants-v1"
+        ]
+      }
+    },
+    "changelog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ru",
+        "en"
+      ],
+      "properties": {
+        "ru": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}\\.webp$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2097152
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "themes": {
+      "type": "array",
+      "maxItems": 11,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "classic",
+              "winter",
+              "new-year",
+              "christmas",
+              "spring",
+              "summer",
+              "autumn",
+              "halloween",
+              "easter",
+              "space",
+              "anniversary"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4294967295
+          },
+          "background": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}\\.webp$"
+          },
+          "banner": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}\\.webp$"
+          },
+          "decoration": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}\\.webp$"
+          },
+          "accent": {
+            "type": "string",
+            "pattern": "^#[a-fA-F0-9]{6}$"
+          },
+          "light": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "density": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 125
+          },
+          "variant": {
+            "enum": [
+              "compact",
+              "wide"
+            ]
+          },
+          "headline": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ru",
+              "en"
+            ],
+            "properties": {
+              "ru": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          },
+          "description": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ru",
+              "en"
+            ],
+            "properties": {
+              "ru": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              }
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "theme",
+          "start",
+          "end",
+          "priority"
+        ],
+        "properties": {
+          "theme": {
+            "enum": [
+              "winter",
+              "new-year",
+              "christmas",
+              "spring",
+              "summer",
+              "autumn",
+              "halloween",
+              "easter",
+              "space",
+              "anniversary"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 2020,
+            "maximum": 2100
+          },
+          "region": {
+            "enum": [
+              "orthodox",
+              "western"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      }
+    }
+  }
+}

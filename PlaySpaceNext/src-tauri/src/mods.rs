@@ -1,5 +1,5 @@
-mod profiles;
 mod maintenance;
+mod profiles;
 use crate::{common::*, downloads, library::text};
 use serde_json::{json, Value};
 use std::os::windows::fs::OpenOptionsExt;
@@ -9,6 +9,22 @@ use std::{
     io::{Cursor, Read},
     path::{Path, PathBuf},
 };
+pub(crate) fn doctor_audit(
+    game: &Value,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Option<(u32, u32, bool)> {
+    let root = game_root(game).ok()?;
+    let state_path = root.join(".playspace-mods/installed.json");
+    if !state_path.is_file() || no_links(&state_path).is_err() {
+        return None;
+    }
+    let state = match state(&root) {
+        Ok(s) => s,
+        Err(_) => return Some((0, 0, true)),
+    };
+    maintenance::doctor_audit(&root, &state, cancel)
+}
+
 pub fn adapters() -> Value {
     serde_json::from_str(include_str!("../catalog/mod-adapters.json")).unwrap()
 }
@@ -235,7 +251,9 @@ fn resolve_plan(
                 return Ok(());
             }
             if !replace_dependencies {
-                return Err(format!("Installed dependency has a different version: {id}"));
+                return Err(format!(
+                    "Installed dependency has a different version: {id}"
+                ));
             }
         }
         if !visiting.insert(id.to_string()) {
@@ -263,7 +281,16 @@ fn resolve_plan(
             .filter_map(Value::as_str)
         {
             let (dep, ver) = dependency.rsplit_once('-').ok_or("Invalid dependency ID")?;
-            visit(dep, ver, cat, installed, plan, chosen, visiting, replace_dependencies)?;
+            visit(
+                dep,
+                ver,
+                cat,
+                installed,
+                plan,
+                chosen,
+                visiting,
+                replace_dependencies,
+            )?;
         }
         visiting.remove(id);
         chosen.insert(id.to_string(), str(v, "version_number").into());
@@ -322,12 +349,21 @@ fn metadata(zip: &mut zip::ZipArchive<Cursor<Vec<u8>>>, marker: &str) -> Result<
     found.ok_or(format!("Missing {marker}"))
 }
 fn teardown_name(bytes: &[u8]) -> Result<String> {
-    let text = std::str::from_utf8(bytes).map_err(err)?.trim_start_matches('\u{feff}');
-    let names: Vec<&str> = text.lines().filter_map(|line| {
-        let (key, value) = line.split_once('=')?;
-        (key.trim() == "name").then_some(value.trim())
-    }).collect();
-    if names.len() != 1 || names[0].is_empty() || names[0].chars().count() > 200 || names[0].chars().any(char::is_control) {
+    let text = std::str::from_utf8(bytes)
+        .map_err(err)?
+        .trim_start_matches('\u{feff}');
+    let names: Vec<&str> = text
+        .lines()
+        .filter_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            (key.trim() == "name").then_some(value.trim())
+        })
+        .collect();
+    if names.len() != 1
+        || names[0].is_empty()
+        || names[0].chars().count() > 200
+        || names[0].chars().any(char::is_control)
+    {
         return Err("Teardown info.txt must contain one non-empty name".into());
     }
     Ok(names[0].to_owned())
@@ -353,14 +389,23 @@ fn installed_view(root: &Path, a: &Value) -> Result<Value> {
     if str(a, "Layout") == "teardown" {
         if let Some(packages) = installed["Packages"].as_object_mut() {
             for package in packages.values_mut() {
-                let info = package["Files"].as_array().into_iter().flatten().filter_map(Value::as_str)
-                    .find(|name| name.ends_with("/info.txt")).map(String::from);
+                let info = package["Files"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .find(|name| name.ends_with("/info.txt"))
+                    .map(String::from);
                 if let Some(relative) = info {
                     let name = safe(root, &relative).ok().and_then(|path| {
-                        if fs::metadata(&path).ok()?.len() > 1024 * 1024 { return None; }
+                        if fs::metadata(&path).ok()?.len() > 1024 * 1024 {
+                            return None;
+                        }
                         teardown_name(&fs::read(path).ok()?).ok()
                     });
-                    if let Some(name) = name { package["Name"] = json!(name); }
+                    if let Some(name) = name {
+                        package["Name"] = json!(name);
+                    }
                 }
             }
         }
@@ -531,7 +576,11 @@ fn map(
             Some(path.strip_prefix("Data/").unwrap_or(&path).to_string())
         }
         "teardown" => {
-            if !["lua", "xml", "vox", "png", "jpg", "jpeg", "ogg", "wav", "txt", "json", "tde"].contains(&ext.as_str()) {
+            if ![
+                "lua", "xml", "vox", "png", "jpg", "jpeg", "ogg", "wav", "txt", "json", "tde",
+            ]
+            .contains(&ext.as_str())
+            {
                 return Err(format!("Unsupported Teardown mod file: {path}"));
             }
             Some(format!("{folder}/{path}"))
@@ -590,7 +639,10 @@ fn unpack(
     if kind == "native" {
         if layout == "teardown" {
             let (name, _) = teardown_metadata(&mut zip)?;
-            prefix = name.rfind('/').map(|i| name[..=i].to_string()).unwrap_or_default();
+            prefix = name
+                .rfind('/')
+                .map(|i| name[..=i].to_string())
+                .unwrap_or_default();
             folder = format!("playspace{}", id().replace('-', ""));
         }
         let marker = match layout {
@@ -709,7 +761,13 @@ fn unpack(
         }
         mapped.insert(relative, destination);
     }
-    if layout == "teardown" && !mapped.keys().any(|path| !path.ends_with("/info.txt") && !path.ends_with("/preview.jpg") && !path.ends_with("/readme.txt")) {
+    if layout == "teardown"
+        && !mapped.keys().any(|path| {
+            !path.ends_with("/info.txt")
+                && !path.ends_with("/preview.jpg")
+                && !path.ends_with("/readme.txt")
+        })
+    {
         return Err("Teardown mod has no content files".into());
     }
     if mapped.is_empty() {
@@ -769,7 +827,10 @@ pub(crate) fn apply(
             if !target.exists() && !writes.contains_key(&lower) {
                 changes.push(json!({"path":relative,"hash":digest}));
             }
-            writes.insert(lower, (relative.clone(), source.clone(), digest, package.clone()));
+            writes.insert(
+                lower,
+                (relative.clone(), source.clone(), digest, package.clone()),
+            );
         }
         state["Packages"][package] = json!({"Id":package,"Version":version,"Dependencies":dependencies,"Files":files.keys().collect::<Vec<_>>()});
     }
@@ -912,35 +973,53 @@ pub(crate) fn uninstall(root: &Path, package: &str) -> Result<Value> {
 const MAX_BUILD_PACKAGES: usize = 128;
 
 fn shareable_packages(packages: &serde_json::Map<String, Value>) -> impl Iterator<Item = &Value> {
-    packages.values().filter(|package| str(package, "Version") != "local")
+    packages
+        .values()
+        .filter(|package| str(package, "Version") != "local")
 }
 
-fn build_plan(profile:&Path, root:&Path, adapter:&Value, kind:&str, p:&Value) -> Result<Vec<(Value,Value)>> {
-    if kind != "thunderstore" { return Err("Build sharing requires Thunderstore".into()); }
-    let path = Path::new(str(p,"path"));
-    if fs::metadata(path).map_err(err)?.len() > 256 * 1024 { return Err("Build manifest exceeds 256 KB".into()); }
-    let manifest = read(path,Value::Null)?;
+fn build_plan(
+    profile: &Path,
+    root: &Path,
+    adapter: &Value,
+    kind: &str,
+    p: &Value,
+) -> Result<Vec<(Value, Value)>> {
+    if kind != "thunderstore" {
+        return Err("Build sharing requires Thunderstore".into());
+    }
+    let path = Path::new(str(p, "path"));
+    if fs::metadata(path).map_err(err)?.len() > 256 * 1024 {
+        return Err("Build manifest exceeds 256 KB".into());
+    }
+    let manifest = read(path, Value::Null)?;
     if manifest["schema"] != 1 || manifest["community"] != adapter["Community"] {
         return Err("This build belongs to a different game or format".into());
     }
-    let packages = manifest["packages"].as_array().ok_or("Invalid build manifest")?;
-    if packages.is_empty() || packages.len() > MAX_BUILD_PACKAGES { return Err("Build must contain 1–128 packages".into()); }
-    let catalog = catalog(profile,adapter,false)?;
+    let packages = manifest["packages"]
+        .as_array()
+        .ok_or("Invalid build manifest")?;
+    if packages.is_empty() || packages.len() > MAX_BUILD_PACKAGES {
+        return Err("Build must contain 1–128 packages".into());
+    }
+    let catalog = catalog(profile, adapter, false)?;
     let mut installed = state(root)?;
     let mut plan = Vec::new();
     for package in packages {
-        let id = str(package,"id");
-        let version = str(package,"version");
-        if id.is_empty() || version.is_empty() { return Err("Missing package ID or version".into()); }
-        for (item,release) in resolve(id,version,&catalog,adapter,&installed)? {
+        let id = str(package, "id");
+        let version = str(package, "version");
+        if id.is_empty() || version.is_empty() {
+            return Err("Missing package ID or version".into());
+        }
+        for (item, release) in resolve(id, version, &catalog, adapter, &installed)? {
             installed["Packages"][package_id(&item)] = json!({"Version":release["version_number"]});
-            plan.push((item,release));
+            plan.push((item, release));
         }
     }
     Ok(plan)
 }
 pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
-    let all=crate::remote::catalog(profile,"modAdapters").unwrap_or_else(adapters);
+    let all = crate::remote::catalog(profile, "modAdapters").unwrap_or_else(adapters);
     if str(p, "action") == "adapters" {
         return Ok(all);
     }
@@ -956,8 +1035,10 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
     } else {
         str(p, "kind")
     };
-    let Some(a) = adapter(&g,kind,&all) else {
-        if str(p,"action")=="get" {return Ok(json!({"unsupported":true,"available":all}))}
+    let Some(a) = adapter(&g, kind, &all) else {
+        if str(p, "action") == "get" {
+            return Ok(json!({"unsupported":true,"available":all}));
+        }
         return Err("No mod adapter for this game".into());
     };
     if kind == "paradox" {
@@ -968,7 +1049,9 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
         return crate::workshop::catalog(profile, str(&a, "WorkshopAppId"), p);
     }
     if action == "workshop_open" {
-        if str(&a, "WorkshopAppId") != "1167630" { return Err("Workshop is not supported for this adapter".into()); }
+        if str(&a, "WorkshopAppId") != "1167630" {
+            return Err("Workshop is not supported for this adapter".into());
+        }
         let item = str(p, "item");
         if item.is_empty() || item.len() > 20 || !item.bytes().all(|b| b.is_ascii_digit()) {
             return Err("Invalid Steam Workshop item".into());
@@ -976,7 +1059,10 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
         return crate::os::open_url(&format!("steam://url/CommunityFilePage/{item}"));
     }
     let root = root(&g, &a, kind)?;
-    if matches!(action, "maintenance_verify" | "maintenance_plan" | "maintenance_apply") {
+    if matches!(
+        action,
+        "maintenance_verify" | "maintenance_plan" | "maintenance_apply"
+    ) {
         if kind != "thunderstore" {
             return Err("Mod maintenance requires Thunderstore".into());
         }
@@ -1020,23 +1106,36 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
         return Ok(json!(plan.iter().map(|(package,version)|json!({"id":package_id(package),"version":version["version_number"],"bytes":version["file_size"],"dependencies":version["dependencies"],"loader":package_id(package)==str(&a,"Loader")})).collect::<Vec<_>>()));
     }
     if action == "build_export" {
-        if kind != "thunderstore" { return Err("Build sharing requires Thunderstore".into()); }
+        if kind != "thunderstore" {
+            return Err("Build sharing requires Thunderstore".into());
+        }
         let selected = match p.get("profile") {
-            Some(profile) => profiles::saved_state(&root, profile.as_str().ok_or("Choose a saved mod build")?)?,
+            Some(profile) => {
+                profiles::saved_state(&root, profile.as_str().ok_or("Choose a saved mod build")?)?
+            }
             None => state(&root)?,
         };
         let packages: Vec<_> = shareable_packages(selected["Packages"].as_object().unwrap())
             .map(|package| json!({"id":package["Id"],"version":package["Version"]}))
             .collect();
-        if packages.is_empty() { return Err("No shareable Thunderstore packages installed".into()); }
-        if packages.len() > MAX_BUILD_PACKAGES { return Err("Build must contain 1–128 packages".into()); }
-        let path = Path::new(str(p,"path"));
-        if path.extension().and_then(|e|e.to_str()) != Some("json") { return Err("Select a JSON file".into()); }
-        return write(path,&json!({"schema":1,"community":a["Community"],"packages":packages}))
-            .map(|_|json!({"exported":packages.len()}));
+        if packages.is_empty() {
+            return Err("No shareable Thunderstore packages installed".into());
+        }
+        if packages.len() > MAX_BUILD_PACKAGES {
+            return Err("Build must contain 1–128 packages".into());
+        }
+        let path = Path::new(str(p, "path"));
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            return Err("Select a JSON file".into());
+        }
+        return write(
+            path,
+            &json!({"schema":1,"community":a["Community"],"packages":packages}),
+        )
+        .map(|_| json!({"exported":packages.len()}));
     }
     if action == "build_plan" {
-        let plan = build_plan(profile,&root,&a,kind,p)?;
+        let plan = build_plan(profile, &root, &a, kind, p)?;
         return Ok(json!(plan.iter().map(|(package,version)|json!({
             "id":package_id(package),"version":version["version_number"],
             "dependencies":version["dependencies"],"loader":package_id(package)==str(&a,"Loader")
@@ -1073,17 +1172,30 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
                 prepared.push((package, "local".into(), vec![], files));
             } else {
                 let plan = if action == "build_install" {
-                    let plan = build_plan(profile,&root,&a,kind,p)?;
-                    let expected = json!(plan.iter().map(|(package,version)|json!({
-                        "id":package_id(package),"version":version["version_number"]
-                    })).collect::<Vec<_>>());
-                    if p["reviewed"] != expected { return Err("The build changed. Review its plan again".into()); }
+                    let plan = build_plan(profile, &root, &a, kind, p)?;
+                    let expected = json!(plan
+                        .iter()
+                        .map(|(package, version)| json!({
+                            "id":package_id(package),"version":version["version_number"]
+                        }))
+                        .collect::<Vec<_>>());
+                    if p["reviewed"] != expected {
+                        return Err("The build changed. Review its plan again".into());
+                    }
                     plan
                 } else {
                     let catalog = catalog(profile, &a, false)?;
-                    resolve(str(p,"package"),str(p,"version"),&catalog,&a,&state(&root)?)?
+                    resolve(
+                        str(p, "package"),
+                        str(p, "version"),
+                        &catalog,
+                        &a,
+                        &state(&root)?,
+                    )?
                 };
-                if plan.is_empty() { return Ok(json!({"installed":0,"files":0})); }
+                if plan.is_empty() {
+                    return Ok(json!({"installed":0,"files":0}));
+                }
                 if plan
                     .iter()
                     .any(|(package, _)| package_id(package) == str(&a, "Loader"))
@@ -1163,13 +1275,17 @@ mod dependency_tests {
     fn teardown_zip(entries: &[(&str, &str)]) -> Vec<u8> {
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (name, contents) in entries {
-            writer.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
             writer.write_all(contents.as_bytes()).unwrap();
         }
         writer.finish().unwrap().into_inner()
     }
     fn test_root() -> PathBuf {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/native-tests").join(id());
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target/native-tests")
+            .join(id());
         fs::create_dir_all(&path).unwrap();
         path
     }
@@ -1181,25 +1297,52 @@ mod dependency_tests {
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("existing.txt"), "untouched").unwrap();
         let adapter = json!({"Layout":"teardown"});
-        let files = unpack(teardown_zip(&[
-            ("Map/info.txt", "name = Test map\nauthor = Fixture\ntags = Map"),
-            ("Map/main.xml", "<scene/>"),
-            ("Map/scripts/main.lua", "function init() end"),
-            ("Map/vox/test.vox", "fixture"),
-            ("README.md", "outside wrapper"),
-        ]), "native", &adapter, "Local-Test", &stage).unwrap();
+        let files = unpack(
+            teardown_zip(&[
+                (
+                    "Map/info.txt",
+                    "name = Test map\nauthor = Fixture\ntags = Map",
+                ),
+                ("Map/main.xml", "<scene/>"),
+                ("Map/scripts/main.lua", "function init() end"),
+                ("Map/vox/test.vox", "fixture"),
+                ("README.md", "outside wrapper"),
+            ]),
+            "native",
+            &adapter,
+            "Local-Test",
+            &stage,
+        )
+        .unwrap();
         assert_eq!(files.len(), 4);
-        let folder = files.keys().next().unwrap().split('/').next().unwrap().to_string();
+        let folder = files
+            .keys()
+            .next()
+            .unwrap()
+            .split('/')
+            .next()
+            .unwrap()
+            .to_string();
         assert!(folder.bytes().all(|b| b.is_ascii_alphanumeric()));
         assert!(files.contains_key(&format!("{folder}/main.xml")));
-        apply(&root, &[("Local-Test".into(), "local".into(), vec![], files)]).unwrap();
-        assert_eq!(installed_view(&root, &adapter).unwrap()["Packages"]["Local-Test"]["Name"], "Test map");
+        apply(
+            &root,
+            &[("Local-Test".into(), "local".into(), vec![], files)],
+        )
+        .unwrap();
+        assert_eq!(
+            installed_view(&root, &adapter).unwrap()["Packages"]["Local-Test"]["Name"],
+            "Test map"
+        );
         fs::write(root.join(&folder).join("main.xml"), "user edit").unwrap();
         assert!(uninstall(&root, "Local-Test").is_err());
         fs::write(root.join(&folder).join("main.xml"), "<scene/>").unwrap();
         uninstall(&root, "Local-Test").unwrap();
         assert!(!root.join(&folder).join("info.txt").exists());
-        assert_eq!(fs::read_to_string(root.join("existing.txt")).unwrap(), "untouched");
+        assert_eq!(
+            fs::read_to_string(root.join("existing.txt")).unwrap(),
+            "untouched"
+        );
     }
     #[test]
     fn teardown_rejects_bad_archives_before_installation() {
@@ -1215,18 +1358,49 @@ mod dependency_tests {
             vec![("info.txt", "name = Empty")],
         ];
         for entries in cases {
-            assert!(unpack(teardown_zip(&entries), "native", &adapter, "Local-Test", &test_root().join("stage")).is_err(), "accepted {entries:?}");
+            assert!(
+                unpack(
+                    teardown_zip(&entries),
+                    "native",
+                    &adapter,
+                    "Local-Test",
+                    &test_root().join("stage")
+                )
+                .is_err(),
+                "accepted {entries:?}"
+            );
         }
     }
     #[test]
     fn teardown_accepts_global_tools_and_asset_overrides() {
         for payload in ["main.lua", "data/sounds/test.ogg"] {
-            let files = unpack(teardown_zip(&[("info.txt", "\u{feff}name = Fixture\ntags = Tool"), (payload, "fixture")]), "native", &json!({"Layout":"teardown"}), "Local-Test", &test_root().join("stage")).unwrap();
+            let files = unpack(
+                teardown_zip(&[
+                    ("info.txt", "\u{feff}name = Fixture\ntags = Tool"),
+                    (payload, "fixture"),
+                ]),
+                "native",
+                &json!({"Layout":"teardown"}),
+                "Local-Test",
+                &test_root().join("stage"),
+            )
+            .unwrap();
             assert_eq!(files.len(), 2);
         }
         let game = json!({"SteamAppId":"1167630"});
-        assert_eq!(adapter(&game,"native",&adapters()).unwrap()["Layout"], "teardown");
-        assert_eq!(adapter(&json!({"ExePath":"C:\\Games\\Teardown\\teardown.exe"}),"native",&adapters()).unwrap()["Name"], "Teardown");
+        assert_eq!(
+            adapter(&game, "native", &adapters()).unwrap()["Layout"],
+            "teardown"
+        );
+        assert_eq!(
+            adapter(
+                &json!({"ExePath":"C:\\Games\\Teardown\\teardown.exe"}),
+                "native",
+                &adapters()
+            )
+            .unwrap()["Name"],
+            "Teardown"
+        );
     }
     #[test]
     fn exact_loader_dependency_wins_over_implicit_latest() {

@@ -1,0 +1,52 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            PlaySpaceNext/package-lock.json
+            tools/lint/package-lock.json
+      - name: Dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --prefix PlaySpaceNext --no-audit --no-fund
+          npm ci --prefix tools/lint --no-audit --no-fund --ignore-scripts
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: TypeScript, lint, tests and frontend build
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node tools/lint/node_modules/eslint/bin/eslint.js --config tools/lint/eslint.config.cjs PlaySpaceNext/src PlaySpaceNext/tests tools/*.mjs
+          npm test --prefix PlaySpaceNext
+          npm run build --prefix PlaySpaceNext
+      - name: Rust formatting, checks and tests
+        working-directory: PlaySpaceNext/src-tauri
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo +stable fmt --all -- --check
+          cargo +stable check --locked
+          cargo +stable clippy --locked --all-targets
+          cargo +stable test --locked
+      - name: Public documentation and Live Design templates
+        run: node tools/VerifyPublicDocs.mjs

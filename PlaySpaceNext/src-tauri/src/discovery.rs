@@ -179,7 +179,12 @@ pub fn scan(profile: &Path) -> Result<Value> {
                     .ends_with("/valorant/live")
                 {
                     let exe = client.as_str().unwrap_or("");
-                    if Path::new(exe).is_file() && (Path::new(root).join("VALORANT.exe").is_file() || Path::new(root).join("ShooterGame/Binaries/Win64/VALORANT-Win64-Shipping.exe").is_file()) {
+                    if Path::new(exe).is_file()
+                        && (Path::new(root).join("VALORANT.exe").is_file()
+                            || Path::new(root)
+                                .join("ShooterGame/Binaries/Win64/VALORANT-Win64-Shipping.exe")
+                                .is_file())
+                    {
                         found.push(json!({"Name":"VALORANT","ExePath":exe,"InstallDirectory":root,"SteamAppId":"","LibraryId":id(),"LaunchArguments":"--launch-product=valorant --launch-patchline=live"}));
                     }
                 }
@@ -189,18 +194,27 @@ pub fn scan(profile: &Path) -> Result<Value> {
     let _guard = library::lock(profile)?;
     let (mut games, _) = library::load(&profile.join("games.json"))?;
     let mut count = 0;
-    let mut repaired=0;
+    let mut repaired = 0;
     for game in found {
         if let Some(existing) = games.iter_mut().find(|g| library::same(g, &game)) {
-            let old=library::text(existing,"ExePath");
-            let next=library::text(&game,"ExePath");
-            if (!Path::new(&old).is_file() || (library::text(&game,"LaunchArguments").contains("--launch-product=valorant") && !library::text(existing,"LaunchArguments").contains("--launch-product=valorant"))) && Path::new(&next).is_file() {
-                library::set(existing,"ExePath",json!(next));
-                library::set(existing,"InstallDirectory",game["InstallDirectory"].clone());
-                if library::text(&game,"LaunchArguments").contains("--launch-product=valorant") {
-                    library::set(existing,"LaunchArguments",game["LaunchArguments"].clone());
+            let old = library::text(existing, "ExePath");
+            let next = library::text(&game, "ExePath");
+            if (!Path::new(&old).is_file()
+                || (library::text(&game, "LaunchArguments").contains("--launch-product=valorant")
+                    && !library::text(existing, "LaunchArguments")
+                        .contains("--launch-product=valorant")))
+                && Path::new(&next).is_file()
+            {
+                library::set(existing, "ExePath", json!(next));
+                library::set(
+                    existing,
+                    "InstallDirectory",
+                    game["InstallDirectory"].clone(),
+                );
+                if library::text(&game, "LaunchArguments").contains("--launch-product=valorant") {
+                    library::set(existing, "LaunchArguments", game["LaunchArguments"].clone());
                 }
-                repaired+=1;
+                repaired += 1;
             }
         } else {
             games.push(game);
@@ -209,6 +223,6 @@ pub fn scan(profile: &Path) -> Result<Value> {
     }
     library::save(profile, &games)?;
     drop(_guard);
-    let removed=crate::installation::reconcile(profile)?;
+    let removed = crate::installation::reconcile(profile)?;
     Ok(json!({"added":count,"repaired":repaired,"removed":removed}))
 }

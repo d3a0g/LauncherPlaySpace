@@ -79,12 +79,22 @@ fn art(profile: &Path, p: &Value) -> Result<Value> {
         }
     }
     let offline = prefs(profile)?["OfflineMode"] == true;
-    let name = if !str(p,"gameId").is_empty() { crate::library::text(&game(profile,&json!({"id":p["gameId"]}))?,"Name") } else {str(p,"name").into()};
-    let resolved = if valid(str(p,"id")) {str(p,"id").to_owned()} else {crate::artwork_sources::resolve(profile,&name,offline).unwrap_or_default()};
+    let name = if !str(p, "gameId").is_empty() {
+        crate::library::text(&game(profile, &json!({"id":p["gameId"]}))?, "Name")
+    } else {
+        str(p, "name").into()
+    };
+    let resolved = if valid(str(p, "id")) {
+        str(p, "id").to_owned()
+    } else {
+        crate::artwork_sources::resolve(profile, &name, offline).unwrap_or_default()
+    };
     let id = resolved.as_str();
-    let riot = crate::artwork_sources::normalized(&name)=="valorant";
-    if !valid(id)&&!riot { return Ok(Value::Null); }
-    let cache_id=if riot {"riot-valorant-agents"} else {id};
+    let riot = crate::artwork_sources::normalized(&name) == "valorant";
+    if !valid(id) && !riot {
+        return Ok(Value::Null);
+    }
+    let cache_id = if riot { "riot-valorant-agents" } else { id };
     let portrait = p["portrait"] == true;
     let hero = p["hero"] == true;
     let folder = profile.join(if hero {
@@ -95,16 +105,17 @@ fn art(profile: &Path, p: &Value) -> Result<Value> {
         "wide-posters"
     });
     let cached = folder.join(format!("{cache_id}.jpg"));
-    let deadline=std::time::Instant::now()+std::time::Duration::from_secs(16);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(16);
     let mut picture = fs::read(&cached)
         .ok()
         .filter(|b| b.len() < 10 * 1024 * 1024)
         .and_then(|b| image(&b).ok());
     if picture.is_none() && valid(id) {
-        picture=crate::artwork_sources::cached_steam(id,portrait,hero).and_then(|b|image(&b).ok());
+        picture =
+            crate::artwork_sources::cached_steam(id, portrait, hero).and_then(|b| image(&b).ok());
     }
-    if picture.is_none()&&riot&&!offline {
-        picture=crate::artwork_sources::riot(deadline).and_then(|b|image(&b).ok());
+    if picture.is_none() && riot && !offline {
+        picture = crate::artwork_sources::riot(deadline).and_then(|b| image(&b).ok());
     }
     if picture.is_none() && !offline && valid(id) {
         let assets: Vec<&str> = if hero {
@@ -126,7 +137,8 @@ fn art(profile: &Path, p: &Value) -> Result<Value> {
             ] {
                 if let Ok(bytes) = crate::artwork_sources::fetch(
                     &format!("https://{host}/steam/apps/{id}/{asset}"),
-                    (deadline-std::time::Duration::from_secs(6)).min(std::time::Instant::now()+std::time::Duration::from_secs(2)),
+                    (deadline - std::time::Duration::from_secs(6))
+                        .min(std::time::Instant::now() + std::time::Duration::from_secs(2)),
                     6 * 1024 * 1024,
                 ) {
                     if let Ok(img) = image(&bytes) {
@@ -151,7 +163,11 @@ fn art(profile: &Path, p: &Value) -> Result<Value> {
                                         .host_str()
                                         .is_some_and(|h| h.ends_with(".steamstatic.com"))
                                 {
-                                    if let Ok(bytes) = crate::artwork_sources::fetch(url, deadline, 6 * 1024 * 1024) {
+                                    if let Ok(bytes) = crate::artwork_sources::fetch(
+                                        url,
+                                        deadline,
+                                        6 * 1024 * 1024,
+                                    ) {
                                         if let Ok(img) = image(&bytes) {
                                             picture = Some(img);
                                             break;
@@ -266,11 +282,16 @@ fn search(params: &[(&str, String)]) -> Result<Value> {
     serde_json::from_slice(&bytes).map_err(err)
 }
 fn recommendations(profile: &Path, p: &Value) -> Result<Value> {
-    let base: Vec<Value> = serde_json::from_value(crate::remote::catalog(profile,"recommendations").unwrap_or_else(||serde_json::from_str(include_str!("../catalog/recommendations.json")).expect("embedded recommendations"))).map_err(err)?;
+    let base: Vec<Value> = crate::remote::recommendations_catalog(profile).map_err(err)?;
     let file = profile.join("recommendations-live.json");
     let old = read(&file, Value::Null).unwrap_or(Value::Null);
     let due = chrono::DateTime::parse_from_rfc3339(str(&old, "UpdatedUtc"))
-        .map(|t| {let elapsed=chrono::Utc::now()-t.with_timezone(&chrono::Utc);elapsed.num_seconds()<0||elapsed.num_seconds()>=crate::remote::seconds(profile,"recommendationsCacheSeconds",21600) as i64})
+        .map(|t| {
+            let elapsed = chrono::Utc::now() - t.with_timezone(&chrono::Utc);
+            elapsed.num_seconds() < 0
+                || elapsed.num_seconds()
+                    >= crate::remote::seconds(profile, "recommendationsCacheSeconds", 21600) as i64
+        })
         .unwrap_or(true);
     let mut snapshot = old;
     if (due || p["refresh"] == true) && prefs(profile)?["OfflineMode"] != true {
@@ -321,7 +342,13 @@ fn recommendations(profile: &Path, p: &Value) -> Result<Value> {
             if g["id"].is_null() {
                 g = json!({"id":g["Id"],"name":g["Name"],"categories":g["Categories"]});
             }
-            if valid(str(&g, "id"))&&!str(&g,"name").trim().is_empty()&&g["categories"].as_array().is_some_and(|a|a.iter().all(Value::is_string))&&ids.insert(str(&g, "id").to_string()) {
+            if valid(str(&g, "id"))
+                && !str(&g, "name").trim().is_empty()
+                && g["categories"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().all(Value::is_string))
+                && ids.insert(str(&g, "id").to_string())
+            {
                 Some(g)
             } else {
                 None

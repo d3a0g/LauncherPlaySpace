@@ -119,6 +119,13 @@ fn ensure_ids(games: &mut [Value]) {
         set(game, "LibraryId", json!(id.simple().to_string()));
     }
 }
+fn installed_here(path: &str) -> bool {
+    let path = Path::new(path);
+    matches!(path.components().next(), Some(std::path::Component::Prefix(prefix))
+        if matches!(prefix.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+        && path.is_absolute()
+        && path.is_file()
+}
 fn view(game: &Value) -> Value {
     let steam = text(game, "SteamAppId");
     let path = text(game, "ExePath");
@@ -140,13 +147,20 @@ fn view(game: &Value) -> Value {
     } else {
         "время не загружено".into()
     };
-    json!({"id":text(game,"LibraryId"),"name":text(game,"Name"),"exePath":path,"steamAppId":steam,"isPinned":field(game,"IsPinned").and_then(Value::as_bool).unwrap_or(false),"playtime":playtime,"playedSeconds":seconds,"lastLaunchUtc":field(game,"LastLaunchUtc"),"source":source,"achievementSummary":field(game,"AchievementSummary"),"playStatus":text(game,"PlayStatus"),"hidden":field(game,"Hidden")==Some(&Value::Bool(true)),"customArtwork":field(game,"CustomArtworkPath")})
+    json!({"id":text(game,"LibraryId"),"name":text(game,"Name"),"exePath":path,"installed":installed_here(&path),"steamAppId":steam,"isPinned":field(game,"IsPinned").and_then(Value::as_bool).unwrap_or(false),"playtime":playtime,"playedSeconds":seconds,"lastLaunchUtc":field(game,"LastLaunchUtc"),"source":source,"achievementSummary":field(game,"AchievementSummary"),"playStatus":text(game,"PlayStatus"),"hidden":field(game,"Hidden")==Some(&Value::Bool(true)),"customArtwork":field(game,"CustomArtworkPath")})
 }
 pub(crate) fn identity(game: &Value) -> String {
-    let normalize = |s: String| s.replace('\\', "/").trim_start_matches("//?/").trim_end_matches('/').to_lowercase();
+    let normalize = |s: String| {
+        s.replace('\\', "/")
+            .trim_start_matches("//?/")
+            .trim_end_matches('/')
+            .to_lowercase()
+    };
     let steam = text(game, "SteamAppId");
-    if !steam.is_empty() { return format!("steam:{steam}"); }
-    for value in [text(game,"InstallDirectory"), text(game,"ExePath")] {
+    if !steam.is_empty() {
+        return format!("steam:{steam}");
+    }
+    for value in [text(game, "InstallDirectory"), text(game, "ExePath")] {
         let value = normalize(value);
         if let Some(at) = value.find("/valorant/live") {
             let end = at + "/valorant/live".len();
@@ -155,7 +169,11 @@ pub(crate) fn identity(game: &Value) -> String {
             }
         }
     }
-    format!("exe:{}:{}",normalize(text(game,"ExePath")),text(game,"LaunchArguments").trim())
+    format!(
+        "exe:{}:{}",
+        normalize(text(game, "ExePath")),
+        text(game, "LaunchArguments").trim()
+    )
 }
 pub(crate) fn same(a: &Value, b: &Value) -> bool {
     identity(a) == identity(b)
@@ -205,9 +223,16 @@ pub fn handle(
         "remove_game" => {
             let id = payload["id"].as_str().ok_or("Не выбрана игра")?;
             let before = games.len();
-            let removed:Vec<_> = games.iter().filter(|g| text(g,"LibraryId") == id).cloned().collect();
+            let removed: Vec<_> = games
+                .iter()
+                .filter(|g| text(g, "LibraryId") == id)
+                .cloned()
+                .collect();
             if !removed.is_empty() {
-                crate::common::write(&profile.join(format!("removed-games/{}.json",uuid::Uuid::new_v4())), &json!(removed))?;
+                crate::common::write(
+                    &profile.join(format!("removed-games/{}.json", uuid::Uuid::new_v4())),
+                    &json!(removed),
+                )?;
             }
             games.retain(|g| text(g, "LibraryId") != id);
             json!({"removed":games.len()!=before})
@@ -253,12 +278,15 @@ mod tests {
     use super::*;
     #[test]
     fn valorant_identity_is_installation_based_and_does_not_merge_other_riot_games() {
-        let client=json!({"Name":"VALORANT","ExePath":"C:/Riot Games/Riot Client/RiotClientServices.exe","InstallDirectory":"D:/Riot Games/VALORANT/live","LaunchArguments":"--launch-product=valorant --launch-patchline=live"});
-        let direct=json!({"Name":"VALORANT","ExePath":"d:\\Riot Games\\VALORANT\\live\\ShooterGame\\Binaries\\Win64\\VALORANT-Win64-Shipping.exe"});
-        assert!(same(&client,&direct));
-        let other=json!({"Name":"League of Legends","ExePath":"C:/Riot Games/Riot Client/RiotClientServices.exe","LaunchArguments":"--launch-product=league_of_legends --launch-patchline=live"});
-        assert!(!same(&client,&other));
-        assert!(!same(&client,&json!({"ExePath":"E:/Riot Games/VALORANT/live/VALORANT.exe"})));
+        let client = json!({"Name":"VALORANT","ExePath":"C:/Riot Games/Riot Client/RiotClientServices.exe","InstallDirectory":"D:/Riot Games/VALORANT/live","LaunchArguments":"--launch-product=valorant --launch-patchline=live"});
+        let direct = json!({"Name":"VALORANT","ExePath":"d:\\Riot Games\\VALORANT\\live\\ShooterGame\\Binaries\\Win64\\VALORANT-Win64-Shipping.exe"});
+        assert!(same(&client, &direct));
+        let other = json!({"Name":"League of Legends","ExePath":"C:/Riot Games/Riot Client/RiotClientServices.exe","LaunchArguments":"--launch-product=league_of_legends --launch-patchline=live"});
+        assert!(!same(&client, &other));
+        assert!(!same(
+            &client,
+            &json!({"ExePath":"E:/Riot Games/VALORANT/live/VALORANT.exe"})
+        ));
     }
     fn area() -> PathBuf {
         let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

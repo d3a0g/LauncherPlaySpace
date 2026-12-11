@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$BuildOnly)
+param([switch]$BuildOnly,[switch]$DebugBuild)
 $ErrorActionPreference='Stop'
 $workspace=Split-Path -Parent $PSScriptRoot
 $project=Join-Path $workspace 'PlaySpaceNext'
@@ -17,6 +17,10 @@ if(-not(Test-Path -LiteralPath (Join-Path $env:CARGO_HOME 'bin/cargo.exe'))){thr
 Push-Location $project
 try{
     if(-not(Test-Path -LiteralPath 'node_modules')){& npm.cmd install;if($LASTEXITCODE -ne 0){throw 'Dependency installation failed.'}}
-    if($BuildOnly){& npm.cmd run tauri -- build --no-bundle}else{& npm.cmd run tauri -- dev}
+    if($BuildOnly){
+        $options=@('run','tauri','--','build','--no-bundle')
+        if($DebugBuild){$options+='--debug'}
+        & npm.cmd @options
+    }else{& npm.cmd run tauri -- dev}
     if($LASTEXITCODE -ne 0){throw 'PlaySpace Next build or launch failed.'}
 }finally{Pop-Location}

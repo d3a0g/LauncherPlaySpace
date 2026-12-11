@@ -1,0 +1,21 @@
+[
+  {
+    "theme": "new-year",
+    "start": "12-30",
+    "end": "01-05",
+    "priority": 45
+  },
+  {
+    "theme": "space",
+    "start": "04-12",
+    "end": "04-12",
+    "priority": 30
+  },
+  {
+    "theme": "christmas",
+    "start": "12-24",
+    "end": "12-26",
+    "region": "western",
+    "priority": 60
+  }
+]

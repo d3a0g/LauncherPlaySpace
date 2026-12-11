@@ -15,12 +15,15 @@ export function artwork(id:string,portrait=false,hero=false,custom?:{id:string;r
   if((!/^\d+$/.test(id)&&!custom)||!desktop)return Promise.resolve(null);
   const key=(custom?custom.id+custom.revision:id)+(hero?'-hero':portrait?'-portrait':'-wide');
   let cached=artworkCache.get(key);
+  if(cached){artworkCache.delete(key);artworkCache.set(key,cached);}
   if(!cached||cached.expires<Date.now()){const entry={promise:Promise.resolve<string|null>(null),expires:Infinity};entry.promise=(async()=>{
     if(inFlight>=4)await new Promise<void>(resolve=>waiting.push(resolve));
     inFlight++;
     try{const result=(await request<{url:string}|null>('artwork',{id,portrait,hero,gameId:custom?.id,name}))?.url??null;if(!result)entry.expires=Date.now()+30_000;return result;}
     catch{entry.expires=Date.now()+30_000;return null;}
     finally{inFlight--;waiting.shift()?.();}
-  })();cached=entry;artworkCache.set(key,cached);}
+  })();cached=entry;artworkCache.set(key,cached);
+    if(artworkCache.size>144){const oldest=artworkCache.keys().next().value;if(oldest)artworkCache.delete(oldest);}
+  }
   return cached.promise;
 }

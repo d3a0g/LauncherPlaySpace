@@ -11,3 +11,5 @@ The portable launcher does not bundle WARP, NVIDIA DLSS, OptiScaler or Universal
 OptiScaler 0.9.4: GPL-3.0, source https://github.com/optiscaler/OptiScaler/tree/v0.9.4. Installed payload includes its upstream license notices and a copy of the NVIDIA license when NVIDIA components are imported. NVIDIA DLSS source/release: https://github.com/NVIDIA/DLSS. UniversalDLSS5 0.5.1: third-party experimental controller by MotionflowOffical, Apache-2.0, https://github.com/MotionflowOffical/UniversalDLSS5. These components are not relicensed under the launcher's MIT license.
 
 JavaScript build/runtime dependency notices are also included under `licenses/javascript/`. Build-only packages do not become launcher-owned code.
+
+PlaySpace Performance can use Intel PresentMon 2.6.1 (MIT) from the official GameTechDev/PresentMon release. PresentMon and LibreHardwareMonitor are optional and are obtained separately. The Windows package includes Microsoft's signed Evergreen WebView2 Runtime Bootstrapper for installing or repairing that runtime. It is distributed under Microsoft's applicable WebView2 terms.

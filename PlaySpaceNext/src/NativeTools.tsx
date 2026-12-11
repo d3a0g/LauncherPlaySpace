@@ -1,23 +1,24 @@
 import {NativeController} from './NativeController';
 import {useEffect,useRef,useState} from 'react';
 import {open,save} from '@tauri-apps/plugin-dialog';
-import {ArrowUpRight,Check,ChevronRight,FolderOpen,LoaderCircle,Play,Plus,RefreshCw,Search,ShieldCheck,Trash2,Wrench,X} from 'lucide-react';
+import {Check,LoaderCircle,Wrench,X} from 'lucide-react';
 import {request,artwork} from './api';
 import {currentLanguage,setLanguage,t,useLanguage,type Language} from './i18n';
 import type {Game} from './types';
 import {ModProfiles,ThunderstoreProfiles} from './ModProfiles';
 import {ModMaintenance} from './ModMaintenance';
 import {ModWorkshop} from './ModWorkshop';
+import {GraphicsPresets} from './GraphicsPresets';
 import {GraphicsRuntime} from './GraphicsRuntime';
 import {UniversalRuntime} from './UniversalRuntime';
 import {AppUpdater} from './AppUpdater';
 import {RemoteSettings} from './RemoteSettings';
 import {LibraryTools} from './LibraryTools';
-import {seasonalTheme} from './seasonal';
+import {SettingsCategories} from './SettingsCategories';
 import {LaunchProfiles} from './LaunchProfiles';
 type Data=Record<string,any>;
 const workspaceAreas=['settings','collections','history','duplicates','storage','backup-settings','game'];
-export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChanged}:{id:string;title:string;games:Game[];selectedId:string|null;onSelect:(id:string)=>void;onClose:()=>void;onChanged:()=>Promise<void>}){
+export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChanged,onPerformance}:{id:string;title:string;games:Game[];selectedId:string|null;onSelect:(id:string)=>void;onClose:()=>void;onChanged:()=>Promise<void>;onPerformance?:()=>void}){
   const fullscreen=id==='controller';
   const language=useLanguage();const [data,setData]=useState<any>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [form,setForm]=useState<Data>({}),[query,setQuery]=useState(''),[plan,setPlan]=useState<any>(null),[catalog,setCatalog]=useState<any>(null),[runtime,setRuntime]=useState<Data>({downloads:[],sessions:[]});
@@ -30,7 +31,7 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
   }
   async function load(){
     const current=++generation.current;let result:any;
-    if(workspaceAreas.includes(id))result=await request('workspace',{area:id,action:'get'});
+    if(workspaceAreas.includes(id))result=await request('workspace',{area:id,action:'get',...params});
     else if(['saves','mods','graphics','sounds'].includes(id)){if(!game){setData(null);return}result=await request(id,{...params,action:'get'});}
     else if(id==='network')result=await request('network',{action:'status'});
     else if(id==='admin')result=await request('admin',{action:'get'});
@@ -38,13 +39,25 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
     else if(id==='transfer')result=game?await request('transfer',{...params,action:'get'}):null;
     else result={};
     if(current!==generation.current)return;setData(result);
-    if(id==='settings'){setForm({...result,tray:result.CloseBehavior===1,speed:(result.DownloadLimitBytesPerSecond??0)/1048576});const start=await request<{enabled:boolean}>('autostart');setForm((f:Data)=>({...f,autostart:start.enabled}));}
+    if(id==='settings'){setForm({...result,MemeQuotes:result.MemeQuotes!==false,tray:result.CloseBehavior===1,speed:(result.DownloadLimitBytesPerSecond??0)/1048576});const start=await request<{enabled:boolean}>('autostart');setForm((f:Data)=>({...f,autostart:start.enabled}));}
     if(id==='saves')setForm({...result.options});
     if(id==='graphics')setForm({...result.profile});if(id==='game')setForm({...result});
     if(id==='sounds'){const rule=result.Games?.find((g:Data)=>g.GameId===selectedId);setForm({master:result.Enabled,enabled:rule?.Enabled??false,minimum:rule?.MinimumSeconds??45,maximum:rule?.MaximumSeconds??180});}
   }
   useEffect(()=>{setError('');setData(null);setPlan(null);setCatalog(null);void load().catch(e=>setError(t(String(e))));return()=>{generation.current++;};},[id,selectedId,language]);
-  useEffect(()=>{let alive=true;async function update(){try{const result=await request<Data>('runtime');if(alive)setRuntime(result);}catch{}}void update();const timer=setInterval(()=>void update(),1000);return()=>{alive=false;clearInterval(timer);};},[]);
+  useEffect(()=>{
+    if(id!=='downloads'&&!busy)return;
+    let alive=true,pending=false;
+    const update=async ()=>{
+      if(document.hidden||pending)return;
+      pending=true;
+      try{const result=await request<Data>('runtime');if(alive)setRuntime(result);}catch{}
+      finally{pending=false;}
+    };
+    void update();
+    const timer=setInterval(()=>void update(),1000);
+    return()=>{alive=false;clearInterval(timer);};
+  },[id,busy]);
   useEffect(()=>{function key(e:KeyboardEvent){if(fullscreen&&e.key==='Escape'&&!pending.current)onClose();}window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onClose,fullscreen]);
   useEffect(()=>{if(!fullscreen)return;const previous=document.activeElement as HTMLElement|null;const panel=panelRef.current;panel?.querySelector<HTMLElement>('button')?.focus();function trap(e:KeyboardEvent){if(e.key!=='Tab'||!panel)return;const items=Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')).filter(node=>node.getClientRects().length);const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}panel?.addEventListener('keydown',trap);return()=>{panel?.removeEventListener('keydown',trap);if(previous?.isConnected)previous.focus();};},[fullscreen]);
   async function chooseFile(extensions:string[],directory=false){const path=await open({directory,multiple:false,...(!directory?{filters:[{name:extensions.join(', '),extensions}]}:{})});return typeof path==='string'?path:null;}
@@ -54,9 +67,9 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
   function toggle(label:string,key:string){return <label className="native-toggle"><input type="checkbox" checked={!!form[key]} onChange={e=>change(key,e.target.checked)}/><span>{t(label)}</span></label>;}
   function rows(items:any[],render:(v:any,i:number)=>React.ReactNode){return items?.length?<div className="native-list">{items.map(render)}</div>:<p className="native-muted">{t('Нет записей')}</p>;}
   const needsGame=['mods','saves','graphics','sounds','transfer','game-updates','game'].includes(id);
-  return <div className={fullscreen?'modal-shade native-shade controller-shade':'tool-workspace'}><section ref={panelRef} className="native-panel" role={fullscreen?'dialog':'region'} aria-modal={fullscreen?true:undefined} aria-label={t(title)}>
-    {fullscreen&&<div className="winter-snow controller-snow" aria-hidden="true"/>}
-    <header className="native-header"><div><span className="eyebrow">PLAYSPACE</span><h2>{t(title)}</h2></div><button aria-label={t('Закрыть')} disabled={busy} onClick={onClose}><X size={21}/></button></header>
+  return <div className={fullscreen?'modal-shade native-shade controller-shade':'tool-workspace'}><section ref={panelRef} className="native-panel" aria-busy={busy} role={fullscreen?'dialog':'region'} aria-modal={fullscreen?true:undefined} aria-label={t(title)}>
+
+    <header className="native-header"><h2>{t(title)}</h2><button aria-label={t('Закрыть')} disabled={busy} onClick={onClose}><X size={21}/></button></header>
     <div className="native-content">
       {id==='duplicates'&&<><LibraryTools games={games} onChanged={onChanged}/>{action('Отменить объединение',()=>void execute('workspace',{area:'duplicates',action:'undo_merge'},'Готово',true))}</>}
       {needsGame&&<label className="game-select">{t('Выберите игру')}<select disabled={busy} value={selectedId??''} onChange={e=>onSelect(e.target.value)}><option value="">—</option>{games.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
@@ -64,7 +77,41 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
       {needsGame&&!game?<p>{t('Выбери игру в библиотеке')}</p>:<>
       {id==='game'&&game&&<LaunchProfiles key={game.id} gameId={game.id} execute={execute}/>}
       {id==='game'&&data&&<><div className="native-form">{field('Параметры запуска','LaunchArguments')}{field('Отслеживаемый EXE','TrackingExecutable')}</div><div className="native-actions">{action('Сохранить',()=>void execute('workspace',{area:'game',action:'save',...params,value:form},'Готово',true))}{action('Своя обложка',()=>void chooseFile(['png','jpg','jpeg','webp']).then(path=>path&&execute('workspace',{area:'game',action:'artwork',...params,path},'Готово',true)))}{action('Вернуть обложку магазина',()=>void execute('workspace',{area:'game',action:'reset_artwork',...params},'Готово',true))}{action('Выбрать папку',()=>void execute('open_folder',{target:'game',...params}))}{action('Удалить из библиотеки',()=>{if(window.confirm(t('Удалить только запись из библиотеки? Файлы игры сохранятся.')))void execute('remove_game',params).then(result=>result&&onClose());})}</div></>}
-      {id==='settings'&&data&&<><div className="native-form"><label className="native-field">{t('Язык')}<select aria-label={t('Язык')} value={form.Language??currentLanguage()} onChange={e=>{const language=e.target.value as Language;change('Language',language);setLanguage(language);void request('workspace',{area:'settings',action:'save',value:{Language:language}});}}><option value="ru">Русский</option><option value="en">English</option></select></label><label className="native-field">{t('Оформление')}<select value={seasonalTheme(form.SeasonalTheme)} disabled={busy} onChange={e=>{const theme=seasonalTheme(e.target.value);void execute('workspace',{area:'settings',action:'save',value:{SeasonalTheme:theme}}).then(result=>{if(result)change('SeasonalTheme',theme);});}}><option value="auto">{t('По сезону')}</option><option value="winter">{t('Новогоднее')}</option><option value="classic">{t('Обычное')}</option></select></label>{toggle('Офлайн-режим','OfflineMode')}{toggle('Уменьшить анимации','ReduceMotion')}{toggle('Мемы в библиотеке','MemeQuotes')}{toggle('Сворачивать в трей','tray')}{toggle('Автозапуск с Windows','autostart')}{toggle('Скрывать во время игры','HideWhilePlaying')}{toggle('Показывать после игры','RestoreAfterPlaying')}{field('Лимит загрузки, МБ/с','speed','number')}</div><div className="native-actions">{action('Сохранить',()=>void execute('workspace',{area:'settings',action:'save',value:{...form,CloseBehavior:form.tray?1:2,DownloadLimitBytesPerSecond:Math.max(0,Number(form.speed??0))*1048576}},'Готово').then(async result=>{if(result)await execute('autostart',{enabled:!!form.autostart});}))}{action('Выбрать папку',()=>void execute('open_folder',{target:'profile'}))}</div><SteamSettings execute={execute}/><AppUpdater execute={execute}/><RemoteSettings/></>}
+      {id==='settings'&&data&&<SettingsCategories groups={[
+        {id:'general',title:'Общие',labels:['Язык','Сворачивать в трей','Автозапуск с Windows','Скрывать во время игры'],content:<>
+          <div className="settings-row"><label htmlFor="settings-language">{t('Язык')}</label><select id="settings-language"
+            value={form.Language??currentLanguage()} onChange={e=>{const language=e.target.value as Language;change('Language',language);
+              setLanguage(language);void execute('workspace',{area:'settings',action:'save',value:{Language:language}});}}>
+            <option value="ru">Русский</option><option value="en">English</option></select></div>
+          <label className="settings-row"><span><strong>{t('Сворачивать в трей')}</strong><small>{t('Действие кнопки закрытия окна.')}</small></span>
+            <input className="switch" type="checkbox" checked={!!form.tray} onChange={e=>change('tray',e.target.checked)}/></label>
+          <label className="settings-row"><span><strong>{t('Автозапуск с Windows')}</strong><small>{t('Запускать PlaySpace после входа в Windows.')}</small></span>
+            <input className="switch" type="checkbox" checked={!!form.autostart} onChange={e=>change('autostart',e.target.checked)}/></label>
+          {toggle('Скрывать во время игры','HideWhilePlaying')}{toggle('Показывать после игры','RestoreAfterPlaying')}
+          <div className="native-actions">{action('Сохранить',()=>void execute('workspace',{area:'settings',action:'save',value:{
+            CloseBehavior:form.tray?1:form.CloseBehavior===0?0:2,HideWhilePlaying:!!form.HideWhilePlaying,RestoreAfterPlaying:!!form.RestoreAfterPlaying
+          }}).then(result=>result&&execute('autostart',{enabled:!!form.autostart})))}</div>
+        </>},
+        {id:'appearance',title:'Внешний вид',labels:['Уменьшить анимации','Мемы в библиотеке'],content:<>
+          {toggle('Уменьшить анимации','ReduceMotion')}{toggle('Мемы в библиотеке','MemeQuotes')}
+          <div className="native-actions">{action('Сохранить',()=>void execute('workspace',{area:'settings',action:'save',value:{
+            ReduceMotion:!!form.ReduceMotion,MemeQuotes:!!form.MemeQuotes
+          }}))}</div>
+        </>},
+        {id:'library',title:'Библиотека',labels:['Steam'],content:<SteamSettings execute={execute}/>},
+        {id:'performance',title:'Производительность',labels:['Настройки Performance и Doctor','Диагностика'],content:
+          <div className="native-actions"><button className="button" onClick={onPerformance}>{t('Настройки Performance и Doctor')}</button></div>},
+        {id:'network',title:'Сеть',labels:['Лимит загрузки, МБ/с','Офлайн-режим'],content:<>
+          {field('Лимит загрузки, МБ/с','speed','number')}{toggle('Офлайн-режим','OfflineMode')}
+          <div className="native-actions">{action('Сохранить',()=>void execute('workspace',{area:'settings',action:'save',value:{
+            DownloadLimitBytesPerSecond:Math.max(0,Number(form.speed??0))*1048576,OfflineMode:!!form.OfflineMode
+          }}))}</div>
+        </>},
+        {id:'updates',title:'Обновления',labels:['Проверить обновления','Версия PlaySpace'],content:<AppUpdater execute={execute}/>},
+        {id:'privacy',title:'Конфиденциальность',labels:['Локальные данные','Выбрать папку'],content:
+          <div className="native-actions">{action('Выбрать папку',()=>void execute('open_folder',{target:'profile'}))}</div>},
+        {id:'notifications',title:'Уведомления',labels:['Объявления','Оформление'],content:<RemoteSettings/>}
+      ]}/>}
       {id==='collections'&&data&&<><div className="native-actions"><input aria-label={t('Имя коллекции')} placeholder={t('Имя коллекции')} value={query} onChange={e=>setQuery(e.target.value)}/>{action('Создать коллекцию',()=>void execute('workspace',{area:id,action:'create',name:query},'Готово',true))}</div>{rows(data.Names,(name:string)=><div className="native-row" key={name}><strong>{name}</strong><div>{action('Состав коллекции',()=>setForm({collection:name}))}{action('Переименовать',()=>{const next=window.prompt(t('Название'),name);if(next)void execute('workspace',{area:id,action:'rename',original:name,name:next},'Готово',true);})}{action('Удалить',()=>void execute('workspace',{area:id,action:'remove',name},'Готово',true))}</div></div>)}{form.collection&&<div className="native-section"><h3>{form.collection}</h3>{games.map(g=><label className="native-toggle" key={g.id}><input type="checkbox" checked={data.Members?.[g.id]?.includes(form.collection)??false} disabled={busy} onChange={e=>void execute('workspace',{area:id,action:'set',id:g.id,name:form.collection,included:e.target.checked},'Готово',true)}/>{g.name}</label>)}</div>}</>}
       {id==='history'&&data&&rows(data,(entry:Data,i)=><div className="native-row" key={i}><div><strong>{entry.GameName}</strong><p>{t(entry.Kind)} · {t(entry.Text)}</p></div><time>{new Date(entry.Time).toLocaleString(language)}</time></div>)}
       {id==='duplicates'&&data&&(data.length?rows(data,(group:Data[],i)=><div className="native-section" key={i}>{group.map(g=><div className="native-row" key={g.id}><div><strong>{g.name}</strong><p className="file-path">{g.path}</p></div>{action('Оставить эту запись',()=>void execute('workspace',{area:id,action:'merge',id:g.id},'Готово',true))}</div>)}</div>):<p>{t('Дубликатов нет')}</p>)}
@@ -81,7 +128,7 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
           : <><h3>{t('Установленные моды')}</h3>{rows(Object.values(data.installed.Packages),(pkg:Data)=><div className="native-row" key={pkg.Id}><div><strong>{pkg.Name||pkg.Id}</strong><p>{pkg.Version}</p></div>{action('Удалить',()=>void execute('mods',{...params,action:'uninstall',kind:data.kind,package:pkg.Id},'Готово',true))}</div>)}</>}</>}
       {id==='mods'&&data&&!data.unsupported&&<>{data.kind==='thunderstore'&&selectedId?<ThunderstoreProfiles key={selectedId} gameId={selectedId} installedRevision={data.installed.Transaction} busy={busy} execute={execute}/>:<ModProfiles gameId={selectedId} kind={data.kind} execute={execute}/>}{data.strategy?.map((mod:Data,i:number)=><div className="native-row" key={i}><label className="native-toggle"><input type="checkbox" checked={!!mod.enabled} disabled={busy} onChange={e=>void execute('mods',{...params,kind:'paradox',action:'toggle',name:mod.name,enabled:e.target.checked},'Готово',true)}/>{mod.name}</label><div>{action('↑',()=>void execute('mods',{...params,kind:'paradox',action:'move',descriptor:mod.descriptor,direction:-1},'Готово',true),!mod.enabled)}{action('↓',()=>void execute('mods',{...params,kind:'paradox',action:'move',descriptor:mod.descriptor,direction:1},'Готово',true),!mod.enabled)}</div></div>)}</>}
       {id==='graphics'&&data&&<><div className="native-section"><h3>{data.backend}</h3><p className="native-muted">{t('Профили производительности')}</p></div><div className="native-form native-columns">{field('Разрешение','ResolutionWidth','number')}{field('Разрешение','ResolutionHeight','number')}{field('Частота кадров','TargetFps','number')}{field('Render scale, %','RenderScale','number')}<label className="native-field">{t('Режим экрана')}<select value={form.WindowMode} onChange={e=>change('WindowMode',e.target.value)}>{['Оконный','Безрамочный','Полноэкранный'].map(v=><option key={v} value={v}>{t(v)}</option>)}</select></label><label className="native-field">{t('Качество')}<select value={form.Quality} onChange={e=>change('Quality',e.target.value)}>{['Низкие','Средние','Высокие'].map(v=><option key={v} value={v}>{t(v)}</option>)}</select></label>{toggle('VSync','VSync')}{toggle('Применять перед запуском','ApplyOnLaunch')}</div><div className="native-actions">{field('Конфигурация','ConfigFile')}{action('Файл',()=>void chooseFile(['ini','json']).then(path=>path&&change('ConfigFile',path)))}</div>{data.nativeOptions?.map((option:Data)=><label className="native-field" key={option.key}>{option.name}{option.choices?.length?<select value={form.NativeOptions?.[option.key]??String(option.value)} onChange={e=>change('NativeOptions',{...form.NativeOptions,[option.key]:e.target.value})}>{option.choices.map((choice:any)=><option key={String(choice)} value={String(choice)}>{String(choice)}</option>)}</select>:<input type="number" min={option.minimum} max={option.maximum} value={form.NativeOptions?.[option.key]??option.value} onChange={e=>change('NativeOptions',{...form.NativeOptions,[option.key]:e.target.value})}/>}</label>)}<div className="native-actions">{action('Сохранить',()=>void execute('graphics',{...params,action:'save',value:form},'Готово',true))}{action('Применить',()=>void execute('graphics',{...params,action:'apply'},'Готово',true),!data.config||!['Unreal','Cyberpunk'].includes(data.backend))}{action('Восстановить конфигурацию',()=>void execute('graphics',{...params,action:'restore'},'Готово',true))}</div></>}
-      {id==='graphics'&&data&&<><GraphicsRuntime gameId={selectedId} execute={execute}/><UniversalRuntime gameId={selectedId} execute={execute}/></>}
+      {id==='graphics'&&data&&<>{selectedId&&<GraphicsPresets key={selectedId} gameId={selectedId} busy={busy} form={form} execute={execute} available={data.presetsAvailable===true}/>}<GraphicsRuntime gameId={selectedId} execute={execute}/><UniversalRuntime gameId={selectedId} execute={execute}/></>}
       {id==='network'&&<><div className="native-section"><h3>Cloudflare WARP</h3><p>{t(data?.state??'Loading…')}</p><p>{t(data?.message??'')}</p></div><label className="native-toggle"><input type="checkbox" checked={!!form.accepted} onChange={e=>change('accepted',e.target.checked)}/>{t('Принимаю условия Cloudflare')}</label><div className="native-actions">{action('Установить WARP',()=>void execute('network',{action:'install',accepted:!!form.accepted},'Готово',true),!form.accepted)}{action('Подключить',()=>void execute('network',{action:'connect',accepted:!!form.accepted},'Готово',true))}{action('Отключить',()=>void execute('network',{action:'disconnect'},'Готово',true))}{action('Обновить',()=>void execute('network',{action:'status'},'Готово',true))}{action('Проверить туннель',()=>void execute('network',{action:'trace'}).then(result=>result&&setNotice(result.tunnel?'WARP ✓':'WARP —')))}{action('Диагностика',()=>void execute('network',{action:'diagnostics'}).then(result=>result&&setPlan(result)))}{action('Официальный сайт WARP',()=>void execute('open_store',{url:'https://one.one.one.one/'}))}</div>{Array.isArray(plan)&&rows(plan,(entry:Data)=><div className="native-row" key={entry.name}><strong>{entry.name}</strong><span>{entry.ok?'✓':'×'} · {entry.milliseconds} ms</span></div>)}</>}
       {id==='sounds'&&data&&<><div className="native-form">{toggle('Случайные звуки','master')}{toggle('Включено','enabled')}{field('Минимум, секунд','minimum','number')}{field('Максимум, секунд','maximum','number')}</div><div className="native-actions">{action('Сохранить',()=>void execute('sounds',{...params,action:'configure',...form},'Готово',true))}{action('Добавить WAV',()=>void chooseFile(['wav']).then(path=>path&&execute('sounds',{...params,action:'import',path},'Готово',true)))}{action('Остановить',()=>void execute('sounds',{action:'stop'},'Готово',true))}</div>{rows(data.Games?.find((g:Data)=>g.GameId===selectedId)?.Files??[],(name:string)=><div className="native-row" key={name}><span>{name}</span><div>{action('Play',()=>void execute('sounds',{action:'preview',name}))}{action('Удалить',()=>void execute('sounds',{...params,action:'remove',name},'Готово',true))}</div></div>)}</>}
       {id==='admin'&&data&&<><label className="native-field">{t('Идентификатор пользователя и ПК')}<input readOnly value={data.subject}/></label><p>{data.grant?data.grant.Name:t('Доступ запрещён')}</p><div className="native-actions">{action('Импорт разрешения',()=>void chooseFile(['json']).then(path=>path&&execute('admin',{action:'import',path},'Готово',true)))}{action('Аудит',()=>void execute('admin',{action:'audit'}).then(result=>result&&setPlan({audit:result})),!data.grant)}{action('Проверка сборки модов',()=>void chooseFile(['zip']).then(path=>path&&execute('admin',{action:'review',path}).then(result=>result&&setPlan({review:result}))),!data.grant)}</div>{plan?.audit&&rows(plan.audit,(entry:Data,i)=><div className="native-row" key={i}><div><strong>{t(entry.Area)}</strong><p>{t(entry.Action)}</p></div><time>{new Date(entry.Time).toLocaleString(language)}</time></div>)}{plan?.review&&<div className="native-section"><p>{plan.review.files} {t('Файлов')} · {(plan.review.bytes/1048576).toFixed(1)} MB</p><code>{plan.review.sha256}</code>{rows(plan.review.findings,(entry:Data,i)=><div className="native-row" key={i}><code>{entry.path}</code><span>{entry.kind}</span></div>)}</div>}</>}

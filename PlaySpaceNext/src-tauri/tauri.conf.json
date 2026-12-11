@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PlaySpace",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "identifier": "io.playspace.next.local",
   "build": {
     "beforeDevCommand": "npm.cmd run dev",
@@ -12,12 +12,13 @@
   "app": {
     "windows": [
       {
-        "title": "PlaySpace 2.0",
+        "title": "PlaySpace",
+        "decorations": false,
         "width": 1440,
         "height": 940,
-        "minWidth": 900,
-        "minHeight": 640,
-        "backgroundColor": "#17181c"
+        "minWidth": 640,
+        "minHeight": 480,
+        "backgroundColor": "#101222"
       }
     ],
     "security": {

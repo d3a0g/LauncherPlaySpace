@@ -7,6 +7,8 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+mod presets;
+
 fn backend(g: &Value) -> &'static str {
     let exe = text(g, "ExePath").to_lowercase();
     if text(g, "SteamAppId") == "1091500" || exe.ends_with("cyberpunk2077.exe") {
@@ -361,16 +363,20 @@ fn apply(g: &Value, p: &Value) -> Result<()> {
     }
     atomic(&path, &updated)
 }
-pub fn checkpoint(g:&Value) -> Result<Option<(PathBuf,Vec<u8>)>> {
+pub fn checkpoint(g: &Value) -> Result<Option<(PathBuf, Vec<u8>)>> {
     let settings = profile(g);
-    if settings["ApplyOnLaunch"] != true { return Ok(None); }
-    let Some(path) = config(g,&settings) else { return Ok(None); };
+    if settings["ApplyOnLaunch"] != true {
+        return Ok(None);
+    }
+    let Some(path) = config(g, &settings) else {
+        return Ok(None);
+    };
     no_links(&path)?;
     if fs::metadata(&path).map_err(err)?.len() > 8 * 1024 * 1024 {
         return Err("Graphics configuration exceeds 8 MB".into());
     }
     let bytes = fs::read(&path).map_err(err)?;
-    Ok(Some((path,bytes)))
+    Ok(Some((path, bytes)))
 }
 pub fn prepare(g: &Value) -> Result<Vec<String>> {
     let p = profile(g);
@@ -452,10 +458,135 @@ pub fn prepare(g: &Value) -> Result<Vec<String>> {
     };
     Ok(args)
 }
+pub(crate) struct DoctorConfig {
+    pub file: String,
+    pub valid: bool,
+    pub restore_ready: bool,
+}
+
+fn doctor_file(game: &Value) -> Option<PathBuf> {
+    let settings = profile(game);
+    if !matches!(backend(game), "Cyberpunk" | "Unreal") || !str(&settings, "ConfigFile").is_empty()
+    {
+        return None;
+    }
+    let file = config(game, &settings)?;
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    if !local.is_absolute()
+        || !file.starts_with(local)
+        || !file.is_file()
+        || !file
+            .file_name()
+            .and_then(|v| v.to_str())
+            .is_some_and(|v| matches!(v, "UserSettings.json" | "GameUserSettings.ini"))
+        || no_links(&file).is_err()
+    {
+        return None;
+    }
+    Some(file)
+}
+
+fn checked_config(file: &Path, data: &[u8]) -> bool {
+    let data = data.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(data);
+    if file.extension().is_some_and(|ext| ext == "json") {
+        serde_json::from_slice::<Value>(data).is_ok_and(|value| value["data"].is_array())
+    } else {
+        std::str::from_utf8(data).is_ok_and(|text| {
+            text.lines().any(|line| {
+                let line = line.trim();
+                line.starts_with('[') && line.ends_with(']') && line.contains("GameUserSettings")
+            })
+        })
+    }
+}
+
+fn doctor_bytes(file: &Path) -> Result<Vec<u8>> {
+    use std::io::Read;
+    no_links(file)?;
+    let mut buffer = Vec::new();
+    fs::File::open(file)
+        .map_err(err)?
+        .take(4 * 1024 * 1024 + 1)
+        .read_to_end(&mut buffer)
+        .map_err(err)?;
+    if buffer.len() > 4 * 1024 * 1024 {
+        return Err("Configuration is too large".into());
+    }
+    Ok(buffer)
+}
+
+pub(crate) fn doctor_config(game: &Value) -> Option<DoctorConfig> {
+    let file = doctor_file(game)?;
+    let name = file.file_name()?.to_str()?.to_owned();
+    let bytes = doctor_bytes(&file).ok()?;
+    let backup = file.with_file_name(format!("{name}.playspace-backup"));
+    let restore_ready = doctor_bytes(&backup).is_ok_and(|data| checked_config(&file, &data));
+    Some(DoctorConfig {
+        file: name,
+        valid: checked_config(&file, &bytes),
+        restore_ready,
+    })
+}
+
+fn doctor_restore_data(
+    game: &Value,
+    undo: bool,
+) -> Result<(PathBuf, PathBuf, Vec<u8>, Vec<u8>, String)> {
+    use sha2::{Digest, Sha256};
+    let file = doctor_file(game).ok_or("No supported graphics configuration found")?;
+    let name = file.file_name().unwrap().to_string_lossy();
+    let point = file.with_file_name(format!("{name}.playspace-doctor-undo"));
+    let source = if undo {
+        point.clone()
+    } else {
+        file.with_file_name(format!("{name}.playspace-backup"))
+    };
+    let old = doctor_bytes(&file)?;
+    let new = doctor_bytes(&source)?;
+    if !undo && !checked_config(&file, &new) {
+        return Err("The backup is not a valid configuration".into());
+    }
+    let mut digest = Sha256::new();
+    digest.update(file.to_string_lossy().as_bytes());
+    digest.update(Sha256::digest(&old));
+    digest.update(Sha256::digest(&new));
+    Ok((file, point, old, new, format!("{:x}", digest.finalize())))
+}
+
+pub(crate) fn doctor_plan(game: &Value, undo: bool) -> Result<(String, Value)> {
+    let (file, _, old, new, fingerprint) = doctor_restore_data(game, undo)?;
+    Ok((
+        fingerprint,
+        json!({"file":file.file_name(), "beforeBytes":old.len(), "afterBytes":new.len()}),
+    ))
+}
+
+pub(crate) fn doctor_restore(game: &Value, undo: bool, reviewed: &str) -> Result<()> {
+    crate::saves::closed(game)?;
+    let (file, point, old, new, fingerprint) = doctor_restore_data(game, undo)?;
+    if fingerprint != reviewed {
+        return Err("The file changed. Review the action again".into());
+    }
+    if !undo {
+        atomic(&point, &old)?;
+    }
+    atomic(&file, &new)?;
+    if undo {
+        let _ = fs::remove_file(point);
+    }
+    Ok(())
+}
+
 pub fn handle(profile_folder: &Path, p: &Value) -> Result<Value> {
     let mut g = game(profile_folder, p)?;
     let mut settings = profile(&g);
     let action = str(p, "action");
+    if matches!(
+        action,
+        "preset_plan" | "preset_apply" | "preset_undo_plan" | "preset_undo"
+    ) {
+        return presets::handle(profile_folder, &g, p);
+    }
     if action == "save" {
         let values = p["value"].as_object().ok_or("Invalid graphics profile")?;
         for (key, value) in values {
@@ -500,6 +631,6 @@ pub fn handle(profile_folder: &Path, p: &Value) -> Result<Value> {
         .unwrap_or_default();
     let system = sysinfo::System::new_all();
     Ok(
-        json!({"profile":settings,"backend":backend(&g),"config":config,"nativeOptions":options,"hardware":{"cpus":system.cpus().iter().map(|c|c.brand()).collect::<std::collections::HashSet<_>>(),"ram":system.total_memory()},"advancedCompatibility":true}),
+        json!({"profile":settings,"backend":backend(&g),"config":config,"nativeOptions":options,"hardware":{"cpus":system.cpus().iter().map(|c|c.brand()).collect::<std::collections::HashSet<_>>(),"ram":system.total_memory()},"advancedCompatibility":true,"presetsAvailable":backend(&g)=="Unreal"&&doctor_file(&g).is_some()}),
     )
 }

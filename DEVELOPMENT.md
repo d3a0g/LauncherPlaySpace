@@ -1,69 +1,65 @@
-# Разработка PlaySpace 2.0 / Development
+# Разработка PlaySpace 2.x / Development
 
-Публичные исходники: [d3a0g/LauncherPlaySpace](https://github.com/d3a0g/LauncherPlaySpace). Пакеты: [последний выпуск](https://github.com/d3a0g/playspace-releases/releases/latest). Публичная поставка 2.0 содержит нативный проект `PlaySpaceNext`, документацию и выбранные инструменты сопровождения. C#-клиент и переходный bridge в неё не входят; прежняя реализация сохраняется в истории и приватных материалах.
+Сборка PlaySpace 2.4 для Windows x64 включает React 19, TypeScript, SCSS, Vite, Rust и Tauri 2. [Архитектура](docs/engineering/ARCHITECTURE.md) · [Публичные выпуски](https://github.com/d3a0g/playspace-releases/releases/latest).
 
 ## Среда и запуск
 
-Нужны Windows 10/11 x64, Node.js/npm, Rust stable для `x86_64-pc-windows-msvc`, Visual Studio C++ Build Tools с Windows SDK и WebView2 Runtime. Зависимости фиксируются в `PlaySpaceNext/package-lock.json` и `PlaySpaceNext/src-tauri/Cargo.lock`.
+Нужны Windows 10/11 x64, Node.js 22.12+ или 24, Rust stable x86_64-pc-windows-msvc, Visual Studio Build Tools с C++ и Windows SDK, Microsoft Edge WebView2 Runtime. Версии пакетов берутся из package-lock.json и Cargo.lock.
 
-```powershell
-cd PlaySpaceNext
-npm ci
-npm run tauri dev
-```
+Из каталога PlaySpaceNext выполните:
 
-Интерфейс — React 19, TypeScript, SCSS и Vite; системные операции — Rust/Tauri 2. `npm run dev` запускает только веб-предпросмотр. .NET для основного приложения не нужен.
+    npm ci
+    npm run tauri dev
 
-## Структура
+Веб-предпросмотр запускается командой npm run dev. Для IPC, профиля Windows и игровых операций открывайте нативное окно Tauri. Для рабочих копий с инструментами в .tools предусмотрен tools/Start-PlaySpaceNext.ps1.
 
-| Путь | Назначение |
-| --- | --- |
-| `PlaySpaceNext/src` | Библиотека, рекомендации, встроенные инструменты, мастерская, большой экран и RU/EN. |
-| `PlaySpaceNext/src-tauri/src` | Обнаружение и запуск игр, профиль, Steam, моды, сохранения, графика, загрузки, обновления и Windows. |
-| `PlaySpaceNext/src-tauri/catalog` | Каталоги и 78 адаптеров: 36 Thunderstore, 37 локальных, 5 Paradox. |
-| `PlaySpaceNext/tests` | Сценарии настоящего Tauri/WebView2 и тестовые процессы. |
-| `docs/2.0` | Пользовательские руководства нативной версии. |
-| `docs/releases` | Изменения выпусков и ограничения проверок. |
+## Очистка файлов сборки
 
-## Проверки и сборка
+Запустите сценарий из корня проекта. Сначала он покажет кандидатов и оценку занимаемого места. Для удаления используйте второй вызов.
 
-Из `PlaySpaceNext`:
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\cleanup-dev-artifacts.ps1
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\cleanup-dev-artifacts.ps1 -Apply
 
-```powershell
-npm test
-npm run build
-cargo test --manifest-path src-tauri/Cargo.toml
-npm run tauri build -- --no-bundle
-```
+Сценарий проверяет маркеры Cargo, npm, Vite и TypeScript. Он пропускает деревья с отслеживаемыми файлами, ссылками или признаками профиля, ключа либо релизного пакета. Параметр -WhatIf доступен вместе с -Apply. Расчёт места исключает файлы с оставшимися жёсткими ссылками.
 
-Rust-тесты используют временные данные библиотеки, сохранений, модов и переноса файлов. Сетевые проверки запускаются отдельно и зависят от внешних сервисов. Frontend build проверяет TypeScript и собирает Vite; он не проверяет IPC или Windows.
+Для возобновления разработки из PlaySpaceNext выполните npm ci. Cargo восстановит зависимости из Cargo.lock при следующем запуске. При наличии локальных инструментов и кэша используйте tools/Start-PlaySpaceNext.ps1. Пакеты в каталоге релизных артефактов доступны сразу после очистки.
 
-`tests/desktop.cjs` проверяет настоящий WebView2 на отдельном профиле. Нужны собранный EXE, Node.js и Playwright (`playwright-core` либо путь `PLAYSPACE_PLAYWRIGHT_PACKAGE`). Сценарий запуска тестового процесса использует отдельную .NET-фикстуру, которая не является зависимостью приложения. `PLAYSPACE_NEXT_EXE` позволяет выбрать упакованный `LauncherPlaySpace.exe` вместо исходного `src-tauri/target/release/playspace-next.exe`. Отчёты — в `test-results`.
+## Проверки
 
-`tests/teardown.cjs` проверяет Workshop, кеш, офлайн, RU/EN и геометрию. Путь к исходному release EXE указан в сценарии; первоначальное заполнение кеша требует сети. Подписку Steam и запуск Teardown сценарий не выполняет.
+Из каталога PlaySpaceNext:
 
-При изменениях интерфейса проверяйте RU/EN и минимальное окно 900×640. Перед публикацией отдельно проверяйте финальные установщик, ZIP и переход между версиями. Исторические результаты не означают повторный прогон финальной сборки.
+    npm test
+    npm run build
+    cargo check --locked --manifest-path src-tauri/Cargo.toml
+    cargo test --locked --manifest-path src-tauri/Cargo.toml
+    cargo clippy --locked --manifest-path src-tauri/Cargo.toml
+    npm run tauri -- build --no-bundle
+
+npm run build проверяет TypeScript и собирает Vite. Для проверок окон, IPC и системных функций используйте Windows/WebView2 и сценарии из tests/. Им нужны собранный EXE и Playwright. Укажите файл через PLAYSPACE_NEXT_EXE и пакет Playwright через PLAYSPACE_PLAYWRIGHT_PACKAGE при установке инструментов вне проекта.
+
+- desktop.cjs проверяет базовые действия с библиотекой, обложками, настройками и IPC на своём профиле.
+- redesign-desktop.cjs проверяет маршруты, сцены и размеры окна. Снимки по умолчанию сохраняются в test-results/redesign-report. PLAYSPACE_TEST_REPORT_DIR задаёт папку для отдельного прогона.
+- performance-desktop.cjs проверяет мониторинг, запись, Доктора, экспорт и восстановление. Подготовьте D3D11-фикстуру через tools/Build-PlaySpacePerformanceFixture.ps1. Для измерения FPS задайте путь к проверенному PresentMon.
+- remote-config.cjs проверяет подпись конфигурации, зафиксированный кэш и резервный режим. remote-live.cjs и teardown.cjs требуют доступа к публичным службам. Используйте изолированный профиль.
+
+Минимальный размер окна в tauri.conf.json — 640×480. Отдельно проверяйте RU/EN, увеличение текста, минимальное окно, настройки уменьшения движения и полный выход. [Галерея 2.4](docs/SHOWCASE.md).
 
 ## Профили и импорт
 
-Release: `%LOCALAPPDATA%/io.playspace.next.local`; debug: `PlaySpaceNext/.local-data`. Для изоляции задавайте `PLAYSPACE_NEXT_PROFILE` на отдельную тестовую папку. Идентификатор сохраняется ради данных локальных сборок 2.0.
+Профиль выпуска находится в %LOCALAPPDATA%/io.playspace.next.local, debug-профиль — в PlaySpaceNext/.local-data. Для тестов задайте PLAYSPACE_NEXT_PROFILE на отдельный каталог. Импорт 1.x копирует библиотеку из %LOCALAPPDATA%/GameLauncherPRO и сохраняет неизвестные поля. Настройки и ключи остаются в старом профиле. Steam использует Windows Credential Manager.
 
-Импорт из `%LOCALAPPDATA%/GameLauncherPRO` копирует библиотеку с сохранением неизвестных полей и не изменяет старый профиль. Настройки 1.x, Steam-секреты и административные разрешения автоматически не переносятся. Подключение Steam хранится отдельно в Windows Credential Manager.
+## Пакет Windows и обновления
 
-## Упаковка и обновления
+Cargo производит playspace-next.exe. Упаковка называет его LauncherPlaySpace.exe. Выпуск содержит LauncherPlaySpace-<версия>-Setup.exe и LauncherPlaySpace-<версия>-win-x64.zip. tools/Build-PlaySpace2Release.ps1 проверяет подпись Microsoft WebView2 Bootstrapper, собирает Inno и ZIP, добавляет лицензии, подписывает установщик для канала обновлений и записывает SHA256SUMS.txt.
 
-Файлы поставки: `LauncherPlaySpace-2.0.0-Setup.exe`, `LauncherPlaySpace-2.0.0-win-x64.zip`, внутри — **LauncherPlaySpace.exe**. Cargo создаёт `playspace-next.exe`; при упаковке нативный файл переименовывается.
+При раздельной подготовке укажите -SkipBuild, -BinaryPath, -ResourcesRoot и -OutputDirectory. Используйте пустую папку для нового кандидата. tools/Test-PlaySpace2Installer.ps1 принимает -Version, -PreviousVersion, -ResourcesRoot и -ReleaseDirectory. Он проверяет отдельный AppId, старые установки 1.0.6/2.x и сохранение профилей.
 
-Единый установщик — Inno Setup. Канал `latest.json` предназначен для совместимого перехода с 1.x, `latest-v2.json` — для подписанных обновлений 2.x. Форматы каналов и проверок подписи различаются; не считайте их взаимозаменяемыми. См. [руководство](docs/2.0/UPDATES.md).
+Канал 2.x проверяет подпись и подписанный номер версии из latest-v2.json. Совместимый переход с 1.x использует latest.json и SHA-256. Ключ Tauri хранится в src-tauri/update-public-key.pub, а ключ подписи владельца защищает Windows DPAPI. Windows Authenticode требует отдельной проверки.
 
-Публичный ключ updater хранится в `PlaySpaceNext/src-tauri/update-public-key.pub`, URL — в `updater.rs` и `tauri.conf.json`. Подпись включает номер версии (`requireSignedVersion`). Закрытый ключ отсутствует в репозитории; официальный ключ владельца локально защищён Windows DPAPI. `tools/Build-PlaySpace2Release.ps1` собирает нативный payload, проверяет Microsoft bootstrapper, создаёт Inno/ZIP и подписывает пакет. `tools/Test-PlaySpace2Installer.ps1` проверяет установку и переход 1.0.6 → 2.0 на отдельном пути. Windows Authenticode отдельно не подтверждён; подпись обновления его не заменяет.
+Проверьте EXE, установщик, ZIP, манифесты, хеши и подпись до привязки пакетов к коммиту. Проверьте обновление с предыдущего опубликованного клиента с отдельным профилем. [Механизм обновлений](docs/2.0/UPDATES.md) · [Подготовка Live Design](docs/LIVE_DESIGN_PUBLISHING.md).
 
-## Совместная работа и приватные данные
+## Совместная работа
 
-Проверяйте ветку и рабочее дерево; не перезаписывайте чужие изменения снимком каталога. Коммиты, push и публикация выполняются по актуальному поручению. Публикация исходников сама по себе не создаёт пользовательский выпуск и не переключает канал обновлений.
+Проверьте ветку и состояние Git. Сохраняйте незакоммиченные правки и локальные артефакты пользователя. Личные библиотеки, токены, закрытые ключи, обращения поддержки и архивы переписки храните вне Git. Используйте тестовые игры и настройки для действий с файлами.
 
-Не включайте токены, закрытые ключи подписи, личные библиотеки, `.local-data`, `.secrets`, `.tools`, `artifacts`, `target`, обращения поддержки и архивы переписки. Тесты не должны использовать рабочие сохранения или рабочий бот без отдельной задачи.
-
-Реальные игровые сессии, физический геймпад и Windows Authenticode имеющимися проверками не подтверждены. Не обещайте прирост FPS или универсальную совместимость графических компонентов.
-
-**English:** Build inside `PlaySpaceNext` with `npm ci` and `npm run tauri dev`. Rust MSVC, Windows C++ build tools and WebView2 are required. The shipped executable is `LauncherPlaySpace.exe`. Legacy import copies the library only, without automatic settings or credential migration. Keep personal data and signing secrets out of source control. Real gameplay and Windows code signing have not been verified.
+**English:** Use Node, Rust MSVC, Windows C++ Build Tools, and WebView2. Build from PlaySpaceNext and run the Windows tests with isolated profiles. The Inno installer and ZIP come from Build-PlaySpace2Release.ps1. Verify the signed update and legacy upgrade before considering publication.

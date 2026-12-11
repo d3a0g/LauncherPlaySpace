@@ -58,6 +58,41 @@ fn audit(root: &Path, state: &Value) -> Result<Value> {
     }))
 }
 
+pub(super) fn doctor_audit(
+    root: &Path,
+    state: &Value,
+    cancelled: &std::sync::atomic::AtomicBool,
+) -> Option<(u32, u32, bool)> {
+    let files = state["Files"].as_object()?;
+    let start = std::time::Instant::now();
+    let mut checked = 0;
+    let mut issues = 0;
+    let mut partial = false;
+    for (relative, expected) in files {
+        if checked >= 1000
+            || start.elapsed().as_secs() >= 3
+            || cancelled.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            partial = true;
+            break;
+        }
+        let path = profiles::mod_path(root, relative);
+        if path
+            .as_ref()
+            .is_ok_and(|p| p.metadata().is_ok_and(|m| m.len() > 32 * 1024 * 1024))
+        {
+            partial = true;
+            continue;
+        }
+        match observed_hash(root, relative) {
+            Ok(Some(actual)) if actual == str(expected, "Hash") => {}
+            _ => issues += 1,
+        }
+        checked += 1;
+    }
+    Some((checked, issues, partial))
+}
+
 fn observed_hash(root: &Path, relative: &str) -> Result<Option<String>> {
     let path = profiles::mod_path(root, relative)?;
     if path
@@ -432,12 +467,18 @@ mod tests {
     use super::*;
 
     fn fixture() -> (PathBuf, PathBuf, Value) {
-        let area = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/native-tests").join(id());
+        let area = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target/native-tests")
+            .join(id());
         let game = area.join("game");
         fs::create_dir_all(&game).unwrap();
         let exe = game.join("game.exe");
         fs::write(&exe, "original game fixture").unwrap();
-        (area, game.clone(), json!({"ExePath":exe,"InstallDirectory":game}))
+        (
+            area,
+            game.clone(),
+            json!({"ExePath":exe,"InstallDirectory":game}),
+        )
     }
 
     #[test]
@@ -445,10 +486,20 @@ mod tests {
         let (area, root, _) = fixture();
         let original = area.join("original.dat");
         fs::write(&original, b"exact archived version").unwrap();
-        crate::mods::apply(&root, &[(
-            "Demo-Tools".into(), "1.2.0".into(), vec!["Demo-Dependency-1.0.0".into()],
-            [("missing.cfg".into(),original.clone()),("edited.cfg".into(),original.clone())].into(),
-        )]).unwrap();
+        crate::mods::apply(
+            &root,
+            &[(
+                "Demo-Tools".into(),
+                "1.2.0".into(),
+                vec!["Demo-Dependency-1.0.0".into()],
+                [
+                    ("missing.cfg".into(), original.clone()),
+                    ("edited.cfg".into(), original.clone()),
+                ]
+                .into(),
+            )],
+        )
+        .unwrap();
         fs::remove_file(root.join("missing.cfg")).unwrap();
         fs::write(root.join("edited.cfg"), b"user settings").unwrap();
         let mut current = state(&root).unwrap();
@@ -456,10 +507,16 @@ mod tests {
         assert_eq!(report["checked"], 2);
         assert_eq!(report["issues"][0]["kind"], "modified");
         assert_eq!(report["issues"][1]["kind"], "missing");
-        assert_eq!(report["dependencies"][0]["dependency"], "Demo-Dependency-1.0.0");
+        assert_eq!(
+            report["dependencies"][0]["dependency"],
+            "Demo-Dependency-1.0.0"
+        );
         assert_eq!(report["repairable"], json!(["Demo-Tools"]));
         let mut changes = repair_changes(&root, &current, "Demo-Tools").unwrap();
-        assert_eq!(changes[0]["beforeHash"], hash(&root.join("edited.cfg")).unwrap());
+        assert_eq!(
+            changes[0]["beforeHash"],
+            hash(&root.join("edited.cfg")).unwrap()
+        );
         assert_eq!(changes[1]["beforeHash"], Value::Null);
         let staged = area.join("stage");
         fs::create_dir_all(staged.join("files")).unwrap();
@@ -468,10 +525,22 @@ mod tests {
             fs::copy(&original, staged.join("files").join(str(change, "path"))).unwrap();
         }
         profiles::commit(&root, &staged, &mut current, &mut changes).unwrap();
-        assert_eq!(fs::read(root.join("missing.cfg")).unwrap(), b"exact archived version");
-        assert_eq!(fs::read(root.join("edited.cfg")).unwrap(), b"exact archived version");
-        assert_eq!(audit(&root, &state(&root).unwrap()).unwrap()["issues"], json!([]));
-        assert_eq!(state(&root).unwrap()["Packages"]["Demo-Tools"]["Version"], "1.2.0");
+        assert_eq!(
+            fs::read(root.join("missing.cfg")).unwrap(),
+            b"exact archived version"
+        );
+        assert_eq!(
+            fs::read(root.join("edited.cfg")).unwrap(),
+            b"exact archived version"
+        );
+        assert_eq!(
+            audit(&root, &state(&root).unwrap()).unwrap()["issues"],
+            json!([])
+        );
+        assert_eq!(
+            state(&root).unwrap()["Packages"]["Demo-Tools"]["Version"],
+            "1.2.0"
+        );
     }
 
     #[test]
@@ -479,10 +548,24 @@ mod tests {
         let (area, root, game) = fixture();
         let old = area.join("old.dat");
         fs::write(&old, b"old version").unwrap();
-        crate::mods::apply(&root, &[
-            ("Demo-Base".into(),"1.0.0".into(),vec![],[("base.dat".into(),old.clone())].into()),
-            ("Demo-Tools".into(),"1.0.0".into(),vec!["Demo-Base-1.0.0".into()],[("tools.dat".into(),old)].into()),
-        ]).unwrap();
+        crate::mods::apply(
+            &root,
+            &[
+                (
+                    "Demo-Base".into(),
+                    "1.0.0".into(),
+                    vec![],
+                    [("base.dat".into(), old.clone())].into(),
+                ),
+                (
+                    "Demo-Tools".into(),
+                    "1.0.0".into(),
+                    vec!["Demo-Base-1.0.0".into()],
+                    [("tools.dat".into(), old)].into(),
+                ),
+            ],
+        )
+        .unwrap();
         let before = state(&root).unwrap();
         let catalogue = json!([
             {"owner":"Demo","name":"Tools","versions":[
@@ -497,33 +580,73 @@ mod tests {
         assert_eq!(versions[1].1["version_number"], "2.0.0");
         let new = area.join("new.dat");
         fs::write(&new, b"new version").unwrap();
-        let archives = versions.into_iter().zip(["base.dat","tools.dat"]).map(|((package,release),relative)| {
-            (package,release,[(relative.into(),new.clone())].into())
-        }).collect::<Vec<_>>();
+        let archives = versions
+            .into_iter()
+            .zip(["base.dat", "tools.dat"])
+            .map(|((package, release), relative)| {
+                (package, release, [(relative.into(), new.clone())].into())
+            })
+            .collect::<Vec<_>>();
         let stage = area.join("stage");
         let (mut after, mut changes) = prepare_update(&root, &stage, &before, &archives).unwrap();
         assert!(profiles::dependencies(&after).unwrap().is_empty());
         assert_eq!(state(&root).unwrap(), before);
-        profiles::commit_with_history(&root, &game, &stage, &before, &mut after, &mut changes, "update").unwrap();
+        profiles::commit_with_history(
+            &root,
+            &game,
+            &stage,
+            &before,
+            &mut after,
+            &mut changes,
+            "update",
+        )
+        .unwrap();
         assert_eq!(fs::read(root.join("base.dat")).unwrap(), b"new version");
-        let overview = profiles::handle(&root, &game, "thunderstore", &json!({"action":"profile_overview"})).unwrap();
+        let overview = profiles::handle(
+            &root,
+            &game,
+            "thunderstore",
+            &json!({"action":"profile_overview"}),
+        )
+        .unwrap();
         let point = &overview["history"][0];
         assert_eq!(point["kind"], "update");
         assert_eq!(point["changes"].as_array().unwrap().len(), 2);
-        profiles::handle(&root, &game, "thunderstore", &json!({
-            "action":"profile_history_mark","profile":point["id"],"working":true
-        })).unwrap();
-        let preview = profiles::handle(&root, &game, "thunderstore", &json!({
-            "action":"profile_switch","profile":point["id"]
-        })).unwrap();
+        profiles::handle(
+            &root,
+            &game,
+            "thunderstore",
+            &json!({
+                "action":"profile_history_mark","profile":point["id"],"working":true
+            }),
+        )
+        .unwrap();
+        let preview = profiles::handle(
+            &root,
+            &game,
+            "thunderstore",
+            &json!({
+                "action":"profile_switch","profile":point["id"]
+            }),
+        )
+        .unwrap();
         profiles::handle(&root, &game, "thunderstore", &json!({
             "action":"profile_switch","profile":point["id"],"review":preview["review"],"confirmed":true
         })).unwrap();
         assert_eq!(fs::read(root.join("base.dat")).unwrap(), b"old version");
         assert_eq!(fs::read(root.join("tools.dat")).unwrap(), b"old version");
-        assert_eq!(fs::read(root.join("game.exe")).unwrap(), b"original game fixture");
-        let history = profiles::handle(&root, &game, "thunderstore", &json!({"action":"profile_overview"})).unwrap();
-        assert_eq!(history["history"].as_array().unwrap().len(),2);
-        assert_eq!(history["history"][1]["working"],true);
+        assert_eq!(
+            fs::read(root.join("game.exe")).unwrap(),
+            b"original game fixture"
+        );
+        let history = profiles::handle(
+            &root,
+            &game,
+            "thunderstore",
+            &json!({"action":"profile_overview"}),
+        )
+        .unwrap();
+        assert_eq!(history["history"].as_array().unwrap().len(), 2);
+        assert_eq!(history["history"][1]["working"], true);
     }
 }

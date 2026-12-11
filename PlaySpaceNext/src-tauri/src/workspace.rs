@@ -12,37 +12,53 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
     let area = str(p, "area");
     let action = str(p, "action");
     if area == "launch-profiles" {
-        let game = game(profile,p)?;
+        let game = game(profile, p)?;
         if action == "get" {
-            return Ok(game["LaunchProfiles"].as_array().map(|v|json!(v)).unwrap_or(json!([])));
+            return Ok(game["LaunchProfiles"]
+                .as_array()
+                .map(|v| json!(v))
+                .unwrap_or(json!([])));
         }
-        let name = str(p,"name").trim();
-        if action == "capture" && (name.is_empty() || name.chars().count()>48 || name.chars().any(char::is_control)) {
+        let name = str(p, "name").trim();
+        if action == "capture"
+            && (name.is_empty() || name.chars().count() > 48 || name.chars().any(char::is_control))
+        {
             return Err("Enter a profile name (1–48 characters)".into());
         }
-        let mod_id = str(p,"modProfile");
+        let mod_id = str(p, "modProfile");
         if !mod_id.is_empty() {
             uuid::Uuid::parse_str(mod_id).map_err(err)?;
-            let list = crate::mods::handle(profile,&json!({"id":p["id"],"action":"profile_list"}))?;
-            if !list.as_array().is_some_and(|items|items.iter().any(|item|item["id"]==mod_id)) {
+            let list =
+                crate::mods::handle(profile, &json!({"id":p["id"],"action":"profile_list"}))?;
+            if !list
+                .as_array()
+                .is_some_and(|items| items.iter().any(|item| item["id"] == mod_id))
+            {
                 return Err("Mod profile not found".into());
             }
         }
-        update_game(profile,str(p,"id"),|game|{
-            let mut profiles = game["LaunchProfiles"].as_array().cloned().unwrap_or_default();
+        update_game(profile, str(p, "id"), |game| {
+            let mut profiles = game["LaunchProfiles"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             match action {
                 "capture" => {
-                    if profiles.len()>=24 { return Err("Launch profile limit reached".into()); }
-                    let extra = str(p,"extraArguments");
-                    if extra.len()>4096 { return Err("Launch arguments are too long".into()); }
+                    if profiles.len() >= 24 {
+                        return Err("Launch profile limit reached".into());
+                    }
+                    let extra = str(p, "extraArguments");
+                    if extra.len() > 4096 {
+                        return Err("Launch arguments are too long".into());
+                    }
                     crate::runtime::args(extra)?;
                     profiles.push(json!({"id":id(),"name":name,"modProfile":mod_id,
                         "performance":game["Performance"],"arguments":text(game,"LaunchArguments"),"extraArguments":extra}));
                 }
-                "remove" => profiles.retain(|saved|saved["id"]!=p["launchProfile"]),
+                "remove" => profiles.retain(|saved| saved["id"] != p["launchProfile"]),
                 _ => return Err("Unknown launch profile action".into()),
             }
-            set(game,"LaunchProfiles",json!(profiles));
+            set(game, "LaunchProfiles", json!(profiles));
             Ok(())
         })?;
         return Ok(json!({"done":true}));
@@ -65,7 +81,11 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
                             return Err("Unsupported seasonal theme".into());
                         }
                     }
-                    "OfflineMode"
+                    "Atmosphere" => validate_atmosphere(x)?,
+                    "LiveDesignAuto"
+                    | "LiveDesignBuiltIn"
+                    | "LiveDesignNews"
+                    | "OfflineMode"
                     | "ReduceMotion"
                     | "HideWhilePlaying"
                     | "RestoreAfterPlaying"
@@ -162,15 +182,23 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
                     }
                 }
                 "bulk_add" => {
-                    if !names.iter().any(|n|n==name) { return Err("Collection not found".into()); }
-                    let selected=p["ids"].as_array().ok_or("Select games")?;
-                    let games=library::load(&profile.join("games.json"))?.0;
-                    let members=v["Members"].as_object_mut().ok_or("Invalid collections")?;
+                    if !names.iter().any(|n| n == name) {
+                        return Err("Collection not found".into());
+                    }
+                    let selected = p["ids"].as_array().ok_or("Select games")?;
+                    let games = library::load(&profile.join("games.json"))?.0;
+                    let members = v["Members"].as_object_mut().ok_or("Invalid collections")?;
                     for game in games {
-                        let id=text(&game,"LibraryId");
-                        if selected.iter().any(|item|item.as_str()==Some(&id)) {
-                            let list=members.entry(id).or_insert(json!([])).as_array_mut().ok_or("Invalid membership")?;
-                            if !list.iter().any(|item|item==name) {list.push(json!(name));}
+                        let id = text(&game, "LibraryId");
+                        if selected.iter().any(|item| item.as_str() == Some(&id)) {
+                            let list = members
+                                .entry(id)
+                                .or_insert(json!([]))
+                                .as_array_mut()
+                                .ok_or("Invalid membership")?;
+                            if !list.iter().any(|item| item == name) {
+                                list.push(json!(name));
+                            }
                         }
                     }
                 }
@@ -198,31 +226,43 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
         return Ok(v);
     }
     if area == "duplicates" {
-        let _lock = if action=="merge" || action=="undo_merge" {Some(library::lock(profile)?)} else {None};
+        let _lock = if action == "merge" || action == "undo_merge" {
+            Some(library::lock(profile)?)
+        } else {
+            None
+        };
         let undo_file = profile.join("library-merge-undo.json");
-        if action=="undo_merge" {
-            let undo=read(&undo_file,Value::Null)?;
-            let records=undo["removed"].as_array().ok_or("There is no merge to undo")?;
-            let mut games=library::load(&profile.join("games.json"))?.0;
-            let keep=str(&undo,"keep");
-            let target=games.iter_mut().find(|g|text(g,"LibraryId")==keep).ok_or("The merged entry no longer exists")?;
-            for key in ["IsPinned","PlayedSeconds"] {
-                if library::field(target,key)==Some(&undo["after"][key]){
-                    set(target,key,undo["before"][key].clone());
+        if action == "undo_merge" {
+            let undo = read(&undo_file, Value::Null)?;
+            let records = undo["removed"]
+                .as_array()
+                .ok_or("There is no merge to undo")?;
+            let mut games = library::load(&profile.join("games.json"))?.0;
+            let keep = str(&undo, "keep");
+            let target = games
+                .iter_mut()
+                .find(|g| text(g, "LibraryId") == keep)
+                .ok_or("The merged entry no longer exists")?;
+            for key in ["IsPinned", "PlayedSeconds"] {
+                if library::field(target, key) == Some(&undo["after"][key]) {
+                    set(target, key, undo["before"][key].clone());
                 }
             }
             for record in records {
-                if !games.iter().any(|g|text(g,"LibraryId")==text(record,"LibraryId")){
+                if !games
+                    .iter()
+                    .any(|g| text(g, "LibraryId") == text(record, "LibraryId"))
+                {
                     games.push(record.clone());
                 }
             }
-            let file=profile.join("collections.json");
-            let mut collections=read(&file,json!({"Names":[],"Members":{}}))?;
-            if collections["Members"][keep]==undo["membersAfter"] {
-                collections["Members"][keep]=undo["membersBefore"].clone();
-                write(&file,&collections)?;
+            let file = profile.join("collections.json");
+            let mut collections = read(&file, json!({"Names":[],"Members":{}}))?;
+            if collections["Members"][keep] == undo["membersAfter"] {
+                collections["Members"][keep] = undo["membersBefore"].clone();
+                write(&file, &collections)?;
             }
-            library::save(profile,&games)?;
+            library::save(profile, &games)?;
             fs::remove_file(undo_file).map_err(err)?;
             return Ok(json!({"restored":records.len()}));
         }
@@ -250,7 +290,7 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
                 .iter_mut()
                 .find(|g| text(g, "LibraryId") == keep)
                 .ok_or("Game not found")?;
-            let before=target.clone();
+            let before = target.clone();
             if records.iter().any(|g| g["IsPinned"] == true) {
                 set(target, "IsPinned", json!(true));
             }
@@ -278,14 +318,17 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
                 .filter_map(Value::as_str)
                 .map(|s| ValueString(s.into()))
                 .collect();
-            let members_before=members.get(keep).cloned().unwrap_or(json!([]));
-            let members_after=json!(union.into_iter().map(|v|v.0).collect::<Vec<_>>());
-            write(&undo_file,&json!({
-                "keep":keep,"before":before,"after":target,
-                "removed":records.iter().filter(|g|text(g,"LibraryId")!=keep).collect::<Vec<_>>(),
-                "membersBefore":members_before,"membersAfter":members_after
-            }))?;
-            members.insert(keep.into(),members_after);
+            let members_before = members.get(keep).cloned().unwrap_or(json!([]));
+            let members_after = json!(union.into_iter().map(|v| v.0).collect::<Vec<_>>());
+            write(
+                &undo_file,
+                &json!({
+                    "keep":keep,"before":before,"after":target,
+                    "removed":records.iter().filter(|g|text(g,"LibraryId")!=keep).collect::<Vec<_>>(),
+                    "membersBefore":members_before,"membersAfter":members_after
+                }),
+            )?;
+            members.insert(keep.into(), members_after);
             write(&profile.join("collections.json"), &collections)?;
             atomic(
                 &profile.join(format!("library-before-merge-{}.json", id())),
@@ -408,3 +451,64 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
 }
 #[derive(Eq, PartialEq, Hash)]
 struct ValueString(String);
+
+fn validate_atmosphere(value: &Value) -> Result<()> {
+    use crate::live_design::manifest::{month_day, HOLIDAYS, THEMES};
+
+    let choices = [
+        (
+            "quality",
+            &["auto", "off", "minimal", "balanced", "high"][..],
+        ),
+        ("particles", &["off", "low", "medium", "high"][..]),
+        ("region", &["western", "orthodox"][..]),
+        ("hemisphere", &["north", "south"][..]),
+    ];
+    let toggles = [
+        "motion",
+        "backgrounds",
+        "garlands",
+        "decorations",
+        "greetings",
+        "banner",
+        "countdown",
+        "pauseInGame",
+    ];
+    let data = value.as_object().ok_or("Invalid atmosphere settings")?;
+    for (field, entry) in data {
+        let allowed = match field.as_str() {
+            "theme" => entry
+                .as_str()
+                .is_some_and(|theme| theme == "auto" || THEMES.contains(&theme)),
+            "light" => entry.as_u64().is_some_and(|light| light <= 100),
+            "newYear" => {
+                entry.is_null()
+                    || entry.as_object().is_some_and(|range| {
+                        range.len() == 2
+                            && ["start", "end"].into_iter().all(|key| {
+                                range
+                                    .get(key)
+                                    .and_then(Value::as_str)
+                                    .is_some_and(month_day)
+                            })
+                    })
+            }
+            "disabledHolidays" => entry.as_array().is_some_and(|items| {
+                items.len() <= HOLIDAYS.len()
+                    && items.iter().all(|value| {
+                        value
+                            .as_str()
+                            .is_some_and(|holiday| HOLIDAYS.contains(&holiday))
+                    })
+            }),
+            other if toggles.contains(&other) => entry.is_boolean(),
+            other => choices.iter().any(|(key, values)| {
+                *key == other && entry.as_str().is_some_and(|value| values.contains(&value))
+            }),
+        };
+        if !allowed {
+            return Err("Invalid atmosphere preference".into());
+        }
+    }
+    Ok(())
+}

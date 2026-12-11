@@ -1,0 +1,16 @@
+name: Предложение / Feature request
+description: Сценарий, который стоит улучшить / A workflow to improve
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Сценарий / Workflow
+      description: Какая задача возникает и в каком разделе PlaySpace?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Желаемый результат / Desired outcome
+    validations:
+      required: true

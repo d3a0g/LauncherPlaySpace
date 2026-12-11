@@ -1,6 +1,6 @@
 [package]
 name = "playspace-next"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 
 [build-dependencies]
@@ -25,7 +25,9 @@ html-escape = "0.2"
 sysinfo = "0.33"
 winreg = "0.55"
 rsa = "0.9"
-windows-sys = { version = "0.59", features = ["Win32_Security", "Win32_Security_Credentials", "Win32_System_Threading", "Win32_Media_Audio", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Memory", "Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.59", features = ["Win32_Security", "Win32_Security_Credentials", "Win32_System_Threading", "Win32_Media_Audio", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Memory", "Win32_Graphics_Gdi", "Win32_System_Performance", "Win32_System_SystemInformation", "Win32_System_EventLog", "Win32_System_Diagnostics_Etw", "Win32_System_JobObjects", "Win32_Storage_FileSystem", "Win32_Networking_WinInet"] }
+
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Gdi", "Wdk_Graphics_Direct3D"] }
 
 [profile.release]
 strip = true

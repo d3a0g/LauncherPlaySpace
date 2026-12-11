@@ -1,3 +1,4 @@
+use crate::performance::{Attempt, Benchmark, LaunchWatch};
 use crate::{
     common::*,
     downloads,
@@ -63,21 +64,33 @@ pub fn sessions() -> Value {
         .collect::<Vec<_>>())
 }
 pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value> {
-    let startup_guard=crate::library::lock(profile)?;
+    launch_with_benchmark(profile, p, app, None)
+}
+
+pub(crate) fn launch_with_benchmark(
+    profile: &Path,
+    p: &Value,
+    app: &tauri::AppHandle,
+    benchmark: Option<Benchmark>,
+) -> Result<Value> {
+    let startup_guard = crate::library::lock(profile)?;
     let mut g = game(profile, p)?;
-    let profile_id = str(p,"launchProfile");
+    let profile_id = str(p, "launchProfile");
     let mut mod_id = String::new();
     let mut extra = Vec::new();
     if !profile_id.is_empty() {
-        let saved = g["LaunchProfiles"].as_array().and_then(|list|list.iter().find(|v|v["id"]==profile_id))
-            .cloned().ok_or("Launch profile not found")?;
-        mod_id = str(&saved,"modProfile").into();
-        extra = args(str(&saved,"extraArguments"))?;
+        let saved = g["LaunchProfiles"]
+            .as_array()
+            .and_then(|list| list.iter().find(|v| v["id"] == profile_id))
+            .cloned()
+            .ok_or("Launch profile not found")?;
+        mod_id = str(&saved, "modProfile").into();
+        extra = args(str(&saved, "extraArguments"))?;
         // Keep current Riot product and branch arguments mandatory.
-        if !text(&g,"LaunchArguments").contains("--launch-product=") {
-            set(&mut g,"LaunchArguments",saved["arguments"].clone());
+        if !text(&g, "LaunchArguments").contains("--launch-product=") {
+            set(&mut g, "LaunchArguments", saved["arguments"].clone());
         }
-        set(&mut g,"Performance",saved["performance"].clone());
+        set(&mut g, "Performance", saved["performance"].clone());
     }
     let id = text(&g, "LibraryId");
     use sha2::{Digest, Sha256};
@@ -99,91 +112,112 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
     crate::saves::closed(&g)?;
     crate::saves::before_launch(profile, &g)?;
     let hide = prefs(profile)?["HideWhilePlaying"] == true;
-    let checkpoint = if profile_id.is_empty() { None } else { crate::graphics::checkpoint(&g)? };
+    let checkpoint = if profile_id.is_empty() {
+        None
+    } else {
+        crate::graphics::checkpoint(&g)?
+    };
     let mut previous_mods = None;
     let mut graphics_applied = false;
     let root = crate::mods::game_root(&g).ok();
+    let started_utc = chrono::Utc::now().timestamp().max(0) as u64;
     let start = (|| -> Result<_> {
-    if !mod_id.is_empty() {
-        if !crate::remote::enabled(profile,"mods"){return Err("Mods are temporarily unavailable".into());}
-        let saved = crate::mods::handle(profile,&json!({"id":id,"action":"profile_save","name":"Before profile launch"}))?;
-        previous_mods = Some(saved["id"].clone());
-        crate::mods::handle(profile,&json!({"id":id,"action":"profile_activate","profile":mod_id,"confirmed":true}))?;
-    }
-    let mut arguments = crate::graphics::prepare(&g)?;
-    graphics_applied = true;
-    arguments.extend(args(&text(&g, "LaunchArguments"))?);
-    arguments.extend(extra);
-    let exe = text(&g, "ExePath");
-    let steam = text(&g, "SteamAppId");
-    if let Some(root) = &root {
-        if let Ok(v) = read(&root.join(".playspace-mods/installed.json"), Value::Null) {
-            if v["Packages"]
-                .get("Thunderstore-unreal_shimloader")
-                .is_some()
-            {
-                for (option, folder) in [
-                    ("--mod-dir", "mods"),
-                    ("--pak-dir", "paks"),
-                    ("--cfg-dir", "cfg"),
-                    ("--overlay-dir", "overlay"),
-                ] {
-                    let dir = safe(root, &format!(".playspace-mods/unreal/{folder}"))?;
-                    std::fs::create_dir_all(&dir).map_err(err)?;
-                    arguments.push(option.into());
-                    arguments.push(dir.to_string_lossy().to_string());
+        if !mod_id.is_empty() {
+            if !crate::remote::enabled(profile, "mods") {
+                return Err("Mods are temporarily unavailable".into());
+            }
+            let saved = crate::mods::handle(
+                profile,
+                &json!({"id":id,"action":"profile_save","name":"Before profile launch"}),
+            )?;
+            previous_mods = Some(saved["id"].clone());
+            crate::mods::handle(
+                profile,
+                &json!({"id":id,"action":"profile_activate","profile":mod_id,"confirmed":true}),
+            )?;
+        }
+        let mut arguments = crate::graphics::prepare(&g)?;
+        graphics_applied = true;
+        arguments.extend(args(&text(&g, "LaunchArguments"))?);
+        arguments.extend(extra);
+        let exe = text(&g, "ExePath");
+        let steam = text(&g, "SteamAppId");
+        if let Some(root) = &root {
+            if let Ok(v) = read(&root.join(".playspace-mods/installed.json"), Value::Null) {
+                if v["Packages"]
+                    .get("Thunderstore-unreal_shimloader")
+                    .is_some()
+                {
+                    for (option, folder) in [
+                        ("--mod-dir", "mods"),
+                        ("--pak-dir", "paks"),
+                        ("--cfg-dir", "cfg"),
+                        ("--overlay-dir", "overlay"),
+                    ] {
+                        let dir = safe(root, &format!(".playspace-mods/unreal/{folder}"))?;
+                        std::fs::create_dir_all(&dir).map_err(err)?;
+                        arguments.push(option.into());
+                        arguments.push(dir.to_string_lossy().to_string());
+                    }
                 }
             }
         }
-    }
-    let direct = steam.is_empty();
-    let child = if !direct {
-        if let Some(steam_exe) = crate::discovery::steam()
-            .map(|p| p.join("steam.exe"))
-            .filter(|p| p.is_file())
-        {
-            let mut command = Command::new(steam_exe);
+        let direct = steam.is_empty();
+        let child = if !direct {
+            if let Some(steam_exe) = crate::discovery::steam()
+                .map(|p| p.join("steam.exe"))
+                .filter(|p| p.is_file())
+            {
+                let mut command = Command::new(steam_exe);
+                command
+                    .arg("-applaunch")
+                    .arg(&steam)
+                    .args(&arguments)
+                    .creation_flags(0x08000000);
+                Some(command.spawn().map_err(err)?)
+            } else {
+                if !profile_id.is_empty() && !arguments.is_empty() {
+                    return Err("Install Steam to launch with profile arguments".into());
+                }
+                crate::os::open_url(&format!("steam://rungameid/{steam}"))?;
+                None
+            }
+        } else {
+            let path = Path::new(&exe);
+            if !path.is_file()
+                || !path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+            {
+                return Err("The game's executable was not found".into());
+            }
+            let mut command = Command::new(path);
             command
-                .arg("-applaunch")
-                .arg(&steam)
                 .args(&arguments)
+                .current_dir(path.parent().unwrap())
                 .creation_flags(0x08000000);
             Some(command.spawn().map_err(err)?)
-        } else {
-            if !profile_id.is_empty() && !arguments.is_empty() { return Err("Install Steam to launch with profile arguments".into()); }
-            crate::os::open_url(&format!("steam://rungameid/{steam}"))?;
-            None
-        }
-    } else {
-        let path = Path::new(&exe);
-        if !path.is_file()
-            || !path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
-        {
-            return Err("The game's executable was not found".into());
-        }
-        let mut command = Command::new(path);
-        command
-            .args(&arguments)
-            .current_dir(path.parent().unwrap())
-            .creation_flags(0x08000000);
-        Some(command.spawn().map_err(err)?)
-    };
-    Ok((child,direct))
+        };
+        Ok((child, direct))
     })();
-    let (mut child,direct) = match start {
-        Ok(started)=>started,
-        Err(error)=>{
+    let (mut child, direct) = match start {
+        Ok(started) => started,
+        Err(error) => {
             let mut errors = vec![error];
-            if let Some((path,bytes)) = checkpoint.filter(|_|graphics_applied) {
-                if let Err(rollback)=atomic(&path,&bytes){errors.push(format!("Graphics rollback: {rollback}"));}
+            if let Some((path, bytes)) = checkpoint.filter(|_| graphics_applied) {
+                if let Err(rollback) = atomic(&path, &bytes) {
+                    errors.push(format!("Graphics rollback: {rollback}"));
+                }
             }
-            if let Some(previous)=previous_mods {
-                if let Err(rollback)=crate::mods::handle(profile,&json!({"id":id,"action":"profile_activate","profile":previous,"confirmed":true})){
+            if let Some(previous) = previous_mods {
+                if let Err(rollback) = crate::mods::handle(
+                    profile,
+                    &json!({"id":id,"action":"profile_activate","profile":previous,"confirmed":true}),
+                ) {
                     errors.push(format!("Mod rollback: {rollback}"));
                 }
             }
+            Attempt::save(profile, &id, "launchFailed", None, false);
             return Err(errors.join(" / "));
         }
     };
@@ -192,7 +226,7 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
     if hide {
         use tauri::Manager;
         if let Some(w) = window.get_webview_window("main") {
-            let _ = w.hide();
+            let _ = crate::set_launcher_visible(&w, false);
         }
     }
     SESSIONS.lock().unwrap().insert(
@@ -201,6 +235,7 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
     );
     let profile = profile.to_path_buf();
     let game = g.clone();
+    let launch_profile = profile_id.to_owned();
     std::thread::spawn(move || {
         let _session_guard = session_guard;
         let began = Instant::now();
@@ -208,10 +243,29 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
         let mut observed = false;
         let mut saved = 0.;
         let mut due = None;
+        let mut exited_at = None;
+        let mut system = sysinfo::System::new();
+        let process_fields =
+            sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::OnlyIfNotSet);
+        let mut performance = LaunchWatch::begin(
+            &profile,
+            &game,
+            root.as_deref(),
+            if direct { pid } else { None },
+            started_utc,
+            &launch_profile,
+            benchmark,
+        );
         loop {
             std::thread::sleep(Duration::from_secs(1));
-            let mut system = sysinfo::System::new_all();
-            system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+            system.refresh_processes_specifics(
+                sysinfo::ProcessesToUpdate::All,
+                true,
+                process_fields,
+            );
+            if let Some(performance) = &mut performance {
+                performance.tick(&system);
+            }
             let tracking = text(&game, "TrackingExecutable");
             let running = system.processes().values().any(|proc| {
                 if direct && pid.is_some_and(|id| proc.pid().as_u32() == id) {
@@ -235,6 +289,9 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
                 false
             });
             if running {
+                if exited_at.take().is_some() {
+                    last = Instant::now();
+                }
                 if !observed {
                     observed = true;
                     last = Instant::now();
@@ -243,6 +300,7 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
                         Ok(())
                     });
                     history(&profile, &game, "Launch", "Game session started");
+                    Attempt::save(&profile, &id, "running", None, false);
                     if let Some(s) = SESSIONS.lock().unwrap().get_mut(&id) {
                         s["state"] = json!("running");
                     }
@@ -302,7 +360,12 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
                     }
                 }
             } else if observed {
-                let elapsed = last.elapsed().as_secs_f64();
+                // A short restart or handoff can replace the confirmed game process.
+                let ended = *exited_at.get_or_insert_with(Instant::now);
+                if performance.is_some() && ended.elapsed() < Duration::from_secs(3) {
+                    continue;
+                }
+                let elapsed = ended.duration_since(last).as_secs_f64();
                 let _ = update_game(&profile, &id, |g| {
                     let old = g["PlayedSeconds"].as_f64().unwrap_or(0.);
                     set(g, "PlayedSeconds", json!(old + elapsed));
@@ -314,9 +377,19 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
                     "Session",
                     &format!("Played {:.0} seconds", saved + elapsed),
                 );
-                if let Err(error)=crate::saves::after_playing(&profile,&game) {
-                    history(&profile,&game,"Backup failed",&error);
+                let backup = crate::saves::after_playing(&profile, &game);
+                if let Err(error) = &backup {
+                    history(&profile, &game, "Backup failed", error);
                 }
+                let exit_code = if direct {
+                    child
+                        .as_mut()
+                        .and_then(|process| process.try_wait().ok().flatten())
+                        .and_then(|s| s.code())
+                } else {
+                    None
+                };
+                Attempt::save(&profile, &id, "exited", exit_code, backup.is_err());
                 break;
             } else if began.elapsed() > Duration::from_secs(300)
                 || direct
@@ -331,8 +404,20 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
                     "Launch failed",
                     "Game process was not detected",
                 );
+                let code = if direct {
+                    child
+                        .as_mut()
+                        .and_then(|process| process.try_wait().ok().flatten())
+                        .and_then(|s| s.code())
+                } else {
+                    None
+                };
+                Attempt::save(&profile, &id, "targetUnavailable", code, false);
                 break;
             }
+        }
+        if let Some(performance) = &mut performance {
+            performance.complete();
         }
         SESSIONS.lock().unwrap().remove(&id);
         crate::sounds::stop();
@@ -342,7 +427,7 @@ pub fn launch(profile: &Path, p: &Value, app: &tauri::AppHandle) -> Result<Value
         {
             use tauri::Manager;
             if let Some(w) = window.get_webview_window("main") {
-                let _ = w.show();
+                let _ = crate::set_launcher_visible(&w, true);
             }
         }
     });

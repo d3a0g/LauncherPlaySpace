@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {t,useLanguage} from './i18n';
+import {useLanguage} from './i18n';
 const lines=[
  ['Лучше иметь запасное сохранение, чем запасной план.','A backup save beats a backup plan.'],
  ['Если игра не запускается — это ещё не повод запускать панику.','A game that will not launch is no reason to launch a panic.'],

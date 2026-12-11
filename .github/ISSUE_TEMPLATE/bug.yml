@@ -1,0 +1,24 @@
+name: Ошибка / Bug report
+description: Воспроизводимая ошибка в PlaySpace / A reproducible PlaySpace problem
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Версия PlaySpace и Windows / PlaySpace and Windows versions
+      placeholder: PlaySpace 2.4.0, Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги / Steps
+      description: Укажите раздел и необходимые действия. / Include the screen and steps.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Результат и ожидания / Actual and expected results
+      description: Уберите из приложений и логов учётные данные, имена и личные пути.
+    validations:
+      required: true

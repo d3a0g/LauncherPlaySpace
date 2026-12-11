@@ -65,11 +65,11 @@ pub fn open_url(url: &str) -> Result<Value> {
     launch_uri(url)
 }
 pub fn open_project_link(profile: &Path, p: &Value) -> Result<Value> {
-    let url=crate::remote::link(profile,str(p,"id"),str(p,"language"))?;
+    let url = crate::remote::link(profile, str(p, "id"), str(p, "language"))?;
     launch_uri(&url)
 }
 
-fn launch_uri(url: &str) -> Result<Value> {
+pub(crate) fn launch_uri(url: &str) -> Result<Value> {
     let operation: Vec<u16> = "open\0".encode_utf16().collect();
     let file: Vec<u16> = format!("{url}\0").encode_utf16().collect();
     let result = unsafe {
@@ -87,6 +87,27 @@ fn launch_uri(url: &str) -> Result<Value> {
     }
     Ok(json!({"opened":true}))
 }
+pub(crate) fn open_verified_installer(path: &Path, directory: &Path) -> Result<Value> {
+    use std::os::windows::ffi::OsStrExt;
+    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let directory: Vec<u16> = directory.as_os_str().encode_wide().chain([0]).collect();
+    let result = unsafe {
+        windows_sys::Win32::UI::Shell::ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            path.as_ptr(),
+            std::ptr::null(),
+            directory.as_ptr(),
+            1,
+        )
+    };
+    if result as isize <= 32 {
+        return Err("Windows could not open the component installer".into());
+    }
+    Ok(json!({"opened":true}))
+}
+
 pub fn open_store(p: &Value) -> Result<Value> {
     let id = str(p, "id");
     if !id.is_empty() {

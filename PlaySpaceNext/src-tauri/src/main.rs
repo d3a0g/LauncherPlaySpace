@@ -1,33 +1,37 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 mod admin;
 mod artwork_sources;
 mod common;
 mod discovery;
 mod dlss;
+mod doctor;
 mod downloads;
 mod graphics;
 mod installation;
 mod library;
 mod library_tools;
+mod live_design;
 mod media;
 mod mods;
 #[cfg(test)]
 mod native_tests;
 mod os;
 mod paradox;
-mod runtime;
+mod performance;
 mod remote;
+mod runtime;
 mod saves;
 mod sounds;
 mod steam;
 mod transfer;
 mod universal;
 mod updater;
-mod workspace;
+mod windows_probe;
 mod workshop;
+mod workspace;
 struct NativeState {
     profile: PathBuf,
     legacy: PathBuf,
@@ -49,6 +53,7 @@ fn allowed(operation: &str) -> bool {
             | "open_store"
             | "project_link"
             | "remote_config"
+            | "live_design"
             | "health"
             | "workspace"
             | "library_tools"
@@ -63,6 +68,8 @@ fn allowed(operation: &str) -> bool {
             | "dlss"
             | "sounds"
             | "runtime"
+            | "performance"
+            | "doctor"
             | "transfer"
             | "steam"
             | "window_action"
@@ -105,6 +112,8 @@ async fn request(
             "sounds" => sounds::handle(&profile, &p),
             "universal" => universal::handle(&profile, &p),
             "runtime" => runtime::handle(&p),
+            "performance" => performance::handle(&profile, &p, &app),
+            "doctor" => doctor::handle(&profile, &p),
             "scan" => discovery::scan(&profile),
             "launch" => runtime::launch(&profile, &p, &app),
             "transfer" => transfer::handle(&profile, &p),
@@ -123,6 +132,7 @@ async fn request(
             "open_store" => os::open_store(&p),
             "project_link" => os::open_project_link(&profile, &p),
             "remote_config" => remote::handle(&profile, &p),
+            "live_design" => live_design::handle(&profile, &p),
             "health" => {
                 Ok(json!({"engine":"rust","missingBindings":[],"compatibilityBridge":false}))
             }
@@ -132,10 +142,32 @@ async fn request(
                     "fullscreen" => window
                         .set_fullscreen(p["enabled"] == true)
                         .map_err(common::err)?,
-                    "hide" => window.hide().map_err(common::err)?,
+                    "hide" => set_launcher_visible(&window, false).map_err(common::err)?,
+                    "state" => return Ok(json!({
+                        "visible": window.is_visible().map_err(common::err)? && !window.is_minimized().map_err(common::err)?,
+                        "minimized": window.is_minimized().map_err(common::err)?,
+                        "maximized": window.is_maximized().map_err(common::err)?,
+                        "fullscreen": window.is_fullscreen().map_err(common::err)?
+                    })),
+                    "minimize" => {
+                        window.minimize().map_err(common::err)?;
+                        let _ = window.emit("playspace-window-visible", false);
+                        window.as_ref().hide().map_err(common::err)?;
+                    }
+                    "maximize" => {
+                        if window.is_maximized().map_err(common::err)? {
+                            window.unmaximize().map_err(common::err)?;
+                        } else {
+                            window.maximize().map_err(common::err)?;
+                        }
+                    }
+                    "close" => window.close().map_err(common::err)?,
                     "quit" => app.exit(0),
                     _ => {
-                        window.show().map_err(common::err)?;
+                        if window.is_minimized().map_err(common::err)? {
+                            window.unminimize().map_err(common::err)?;
+                        }
+                        set_launcher_visible(&window, true).map_err(common::err)?;
                         window.set_focus().map_err(common::err)?;
                     }
                 }
@@ -147,11 +179,61 @@ async fn request(
     .await
     .map_err(|_| "The operation could not be completed".to_string())?
 }
+pub(crate) fn set_launcher_visible(
+    window: &tauri::WebviewWindow,
+    visible: bool,
+) -> tauri::Result<()> {
+    // WebView2 has its own visibility state. Hiding the parent HWND alone
+    // can leave animations rendering in the background.
+    if visible {
+        window.show()?;
+        window.as_ref().show()?;
+        let _ = window.emit("playspace-window-visible", true);
+    } else {
+        let _ = window.emit("playspace-window-visible", false);
+        window.hide()?;
+        window.as_ref().hide()?;
+    }
+    Ok(())
+}
+
 fn main() {
-    let args:Vec<_>=std::env::args_os().collect();
-    if args.get(1).is_some_and(|s|s=="--verify-remote-config") {
-        let result=args.get(2).ok_or("Supply a signed manifest path".to_string()).and_then(|p|remote::verify_file(std::path::Path::new(p)));
-        match result {Ok(value)=>{println!("{value}");return;},Err(message)=>{eprintln!("{message}");std::process::exit(1);}}
+    let args: Vec<_> = std::env::args_os().collect();
+    if args.get(1).is_some_and(|s| s == "--verify-remote-config") {
+        let result = args
+            .get(2)
+            .ok_or("Supply a signed manifest path".to_string())
+            .and_then(|p| remote::verify_file(std::path::Path::new(p)));
+        match result {
+            Ok(value) => {
+                println!("{value}");
+                return;
+            }
+            Err(message) => {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if args.get(1).is_some_and(|s| s == "--verify-live-design") {
+        let result = match (args.get(2), args.get(3), args.get(4)) {
+            (Some(folder), Some(key), Some(key_id)) => live_design::verify_folder(
+                std::path::Path::new(folder),
+                std::path::Path::new(key),
+                &key_id.to_string_lossy(),
+            ),
+            _ => Err("Supply package directory, public key file and key ID".into()),
+        };
+        match result {
+            Ok(value) => {
+                println!("{value}");
+                return;
+            }
+            Err(message) => {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
+        }
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -201,7 +283,7 @@ fn main() {
                     if event.id.as_ref() == "quit" {
                         app.exit(0)
                     } else if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.show();
+                        let _ = set_launcher_visible(&window, true);
                         let _ = window.set_focus();
                     }
                 });
@@ -212,27 +294,44 @@ fn main() {
             let close_profile = profile.clone();
             if let Some(window) = app.get_webview_window("main") {
                 let handle = window.clone();
+                let minimized = std::sync::atomic::AtomicBool::new(false);
                 window.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::Resized(_)) {
+                        use std::sync::atomic::Ordering;
+                        if let Ok(now) = handle.is_minimized() {
+                            if minimized.swap(now, Ordering::Relaxed) != now {
+                                let visible = !now && handle.is_visible().unwrap_or(false);
+                                let _ = handle.emit("playspace-window-visible", visible);
+                                if visible {
+                                    let _ = handle.as_ref().show();
+                                } else {
+                                    let _ = handle.as_ref().hide();
+                                }
+                            }
+                        }
+                    }
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         if common::prefs(&close_profile)
                             .ok()
                             .is_some_and(|p| p["CloseBehavior"] == 1)
                         {
                             api.prevent_close();
-                            let _ = handle.hide();
+                            let _ = set_launcher_visible(&handle, false);
                         }
                     }
                 });
             }
-            let installation_profile=profile.clone();
+            let performance_profile = profile.clone();
+            std::thread::spawn(move || performance::recover(&performance_profile));
+            let installation_profile = profile.clone();
             std::thread::spawn(move || loop {
-                let _=installation::reconcile(&installation_profile);
+                let _ = installation::reconcile(&installation_profile);
                 std::thread::sleep(std::time::Duration::from_secs(15));
             });
-            let remote_profile=profile.clone();
-            let _=remote::view(&remote_profile);
+            let remote_profile = profile.clone();
+            let _ = remote::view(&remote_profile);
             std::thread::spawn(move || loop {
-                remote::refresh(&remote_profile,false);
+                remote::refresh(&remote_profile, false);
                 std::thread::sleep(std::time::Duration::from_secs(60));
             });
             app.manage(NativeState { profile, legacy });

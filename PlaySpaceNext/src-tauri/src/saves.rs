@@ -194,22 +194,34 @@ fn create(profile: &Path, g: &Value, c: &Value, kind: &str) -> Result<Value> {
             let size = fs::metadata(&target).map_err(err)?.len();
             manifest.push(json!({"Path":relative,"Size":size,"Sha256":hash(&target)?}));
         }
-        manifest.sort_by(|a,b| str(a,"Path").cmp(str(b,"Path")));
+        manifest.sort_by(|a, b| str(a, "Path").cmp(str(b, "Path")));
         if matches!(kind, "Before launch" | "After playing") {
             if let Some(last) = existing.first() {
                 let mut previous = last["Files"].as_array().cloned().unwrap_or_default();
-                previous.sort_by(|a,b| str(a,"Path").cmp(str(b,"Path")));
-                if manifest == previous && snapshot(&root,c,str(last,"Id")).is_ok() {
+                previous.sort_by(|a, b| str(a, "Path").cmp(str(b, "Path")));
+                if manifest == previous && snapshot(&root, c, str(last, "Id")).is_ok() {
                     return Ok(last.clone());
                 }
             }
         }
         let limit = c["BackupRetention"].as_u64().unwrap_or(20).clamp(1, 50) as usize;
-        let automatic: Vec<_> = existing.iter().filter(|point|
-            point["Protected"] != true && matches!(str(point,"Kind"),"Before launch" | "After playing")
-        ).collect();
+        let automatic: Vec<_> = existing
+            .iter()
+            .filter(|point| {
+                point["Protected"] != true
+                    && matches!(str(point, "Kind"), "Before launch" | "After playing")
+            })
+            .collect();
         let excess = automatic.len().saturating_add(1).saturating_sub(limit);
-        if existing.len().saturating_sub(if matches!(kind,"Before launch" | "After playing"){excess}else{0}) >= 50 {
+        if existing
+            .len()
+            .saturating_sub(if matches!(kind, "Before launch" | "After playing") {
+                excess
+            } else {
+                0
+            })
+            >= 50
+        {
             return Err("Backup limit reached: 50 per game".into());
         }
         let snapshot =
@@ -218,7 +230,7 @@ fn create(profile: &Path, g: &Value, c: &Value, kind: &str) -> Result<Value> {
         fs::rename(&stage, root.join(&id)).map_err(err)?;
         if matches!(kind, "Before launch" | "After playing") {
             for point in automatic.iter().rev().take(excess) {
-                let token = str(point,"Id");
+                let token = str(point, "Id");
                 if uuid::Uuid::parse_str(token).is_ok() && point["Owner"] == c["Id"] {
                     let folder = safe(&root, token)?;
                     no_links(&folder)?;
@@ -243,8 +255,10 @@ pub fn before_launch(profile: &Path, g: &Value) -> Result<()> {
     Ok(())
 }
 pub fn after_playing(profile: &Path, g: &Value) -> Result<()> {
-    let c=care(g);
-    if c["BackupAfterPlaying"] == true {create(profile,g,&c,"After playing")?;}
+    let c = care(g);
+    if c["BackupAfterPlaying"] == true {
+        create(profile, g, &c, "After playing")?;
+    }
     Ok(())
 }
 pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
@@ -255,7 +269,7 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
         c["SaveDirectory"] = p["directory"].clone();
         c["Notes"] = json!(str(p, "notes").chars().take(4000).collect::<String>());
         c["BackupBeforeLaunch"] = json!(p["automatic"] == true);
-        c["BackupRetention"] = json!(p["retention"].as_u64().unwrap_or(20).clamp(1,50));
+        c["BackupRetention"] = json!(p["retention"].as_u64().unwrap_or(20).clamp(1, 50));
         c["BackupAfterPlaying"] = json!(p["afterPlaying"] == true);
         source(profile, &c)?;
         update_game(profile, str(p, "id"), |g| {
@@ -270,9 +284,9 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
     let root = root(profile, &c)?;
     if action == "protect" {
         let _guard = library::lock(profile)?;
-        let token = str(p,"snapshot");
+        let token = str(p, "snapshot");
         let _write = SNAPSHOT_WRITES.lock().map_err(err)?;
-        let mut point = snapshot(&root,&c,token)?;
+        let mut point = snapshot(&root, &c, token)?;
         point["Protected"] = json!(p["protected"] == true);
         write(&safe(&root, &format!("{token}/snapshot.json"))?, &point)?;
     }

@@ -1,4 +1,4 @@
-PlaySpace 2.3.0 / Windows x64
+PlaySpace 2.4.0 / Windows x64
 
 Запустите LauncherPlaySpace.exe. Требуется Microsoft Edge WebView2 Runtime.
 Установщик проверяет WebView2 и при необходимости устанавливает Runtime
@@ -40,3 +40,13 @@ Robokassa EN: https://auth.robokassa.ru/merchant/Invoice/KL10bltZtkCT1pfk7R0EVQ
 Seasonal mode enables the winter theme from December 1 to February 28.
 The New Year greeting appears from December 30 to January 5 in local time.
 Choose the appearance in Settings. Reduced motion keeps the snow still.
+
+Performance показывает датчики Windows, хранит записи игр и запускает бенчмарки.
+Для FPS подключите официальный консольный PresentMon 2.6.1 x64 в настройках.
+Doctor проверяет запуск игр, компоненты и состояние Windows.
+История и отчёты остаются в локальном профиле.
+
+Performance shows Windows readings, records game sessions and runs benchmarks.
+To collect FPS, connect the official PresentMon 2.6.1 x64 console EXE in settings.
+Doctor checks game launches, components and Windows health.
+Recordings and reports stay in your local profile.
