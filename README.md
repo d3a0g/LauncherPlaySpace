@@ -4,7 +4,7 @@
 
 **Бесплатный игровой лаунчер для Windows.** Единая библиотека игр, модификации, резервные копии сохранений, мониторинг и диагностика. Интерфейс на русском и английском.
 
-[Скачать для Windows](https://github.com/d3a0g/playspace-releases/releases/latest) · [Руководства](docs/README.md) · [Поддержка](https://t.me/PlaySpaceSupport_bot) · [English](README.en.md)
+[Официальный сайт](https://d3a0g.github.io/playspace-site/) · [Скачать для Windows](https://github.com/d3a0g/playspace-releases/releases/latest) · [Руководства](docs/README.md) · [Поддержка](https://t.me/PlaySpaceSupport_bot) · [English](README.en.md)
 
 ![Библиотека PlaySpace 2.4.0](docs/screenshots/v2.4.0/library.webp)
 

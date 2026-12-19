@@ -4,7 +4,7 @@
 
 **A free game launcher for Windows.** Bring your game library, mods, save backups, performance monitoring, and diagnostics into one place. Available in English and Russian.
 
-[Download for Windows](https://github.com/d3a0g/playspace-releases/releases/latest) · [Documentation](docs/README.md) · [Support](https://t.me/PlaySpaceSupport_bot) · [Русский](README.md)
+[Official website](https://d3a0g.github.io/playspace-site/en/) · [Download for Windows](https://github.com/d3a0g/playspace-releases/releases/latest) · [Documentation](docs/README.md) · [Support](https://t.me/PlaySpaceSupport_bot) · [Русский](README.md)
 
 ![The PlaySpace 2.4.0 library](docs/screenshots/v2.4.0/library.webp)
 
