@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Version='2.0.0',[string]$PreviousVersion='2.0.0',[string]$ResourcesRoot,[string]$ReleaseDirectory)
+param([string]$Version='2.0.0',[string]$PreviousVersion='2.0.0',[string]$ResourcesRoot,[string]$ReleaseDirectory,[string]$ToolsRoot)
 $ErrorActionPreference='Stop'
 $workspace=Split-Path -Parent $PSScriptRoot
 if(!$ResourcesRoot){$ResourcesRoot=$workspace}
@@ -10,7 +10,8 @@ $install=Join-Path $area 'installed'
 if(-not([IO.Path]::GetFullPath($install)).StartsWith($workspace+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Unsafe test path'}
 $registry='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LauncherPlaySpace.PlaySpace2.LocalSmoke_is1'
 if(Test-Path -LiteralPath $registry){throw 'An isolated smoke installation already exists; inspect it before continuing.'}
-$compiler=Join-Path $workspace '.tools/InnoSetup/ISCC.exe'
+if(!$ToolsRoot){$ToolsRoot=Join-Path $workspace '.tools'}
+$compiler=Join-Path $ToolsRoot 'InnoSetup/ISCC.exe'
 $setupDir=Join-Path $area 'setup'
 $profile=Join-Path $area 'profile'
 [void][IO.Directory]::CreateDirectory($setupDir)

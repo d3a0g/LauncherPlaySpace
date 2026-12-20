@@ -1,12 +1,16 @@
 [CmdletBinding()]
-param()
+param([string]$CargoPath)
 $ErrorActionPreference='Stop'
 $workspace=Split-Path -Parent $PSScriptRoot
-$env:RUSTUP_HOME=Join-Path $workspace '.tools/rustup'
-$env:CARGO_HOME=Join-Path $workspace '.tools/cargo'
-$cargo=Join-Path $env:CARGO_HOME 'bin/cargo.exe'
+if ($CargoPath) {
+    $cargo=(Get-Item -LiteralPath $CargoPath).FullName
+} else {
+    $env:RUSTUP_HOME=Join-Path $workspace '.tools/rustup'
+    $env:CARGO_HOME=Join-Path $workspace '.tools/cargo'
+    $cargo=Join-Path $env:CARGO_HOME 'bin/cargo.exe'
+}
 $manifest=Join-Path $workspace 'PlaySpaceNext/src-tauri/Cargo.toml'
-$json=& $cargo metadata --offline --format-version 1 --manifest-path $manifest
+$json=& $cargo metadata --locked --offline --format-version 1 --manifest-path $manifest
 if($LASTEXITCODE -ne 0){throw 'Dependency metadata failed.'}
 $metadata=$json | ConvertFrom-Json
 $destination=Join-Path $workspace 'artifacts/playspace-next-native/app/licenses'

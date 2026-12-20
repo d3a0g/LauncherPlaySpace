@@ -142,15 +142,17 @@ pub async fn handle(app: tauri::AppHandle, profile: &std::path::Path, p: &Value)
     if action == "check" {
         let endpoint = reqwest::Url::parse(UPDATE_URL).map_err(err)?;
         trusted_download(&endpoint)?;
-        let update = app
+        let updater = app
             .updater_builder()
             .pubkey(PUBLIC_KEY.trim())
             .endpoints(vec![endpoint])
             .map_err(err)?
             .build()
-            .map_err(err)?
-            .check()
+            .map_err(err)?;
+        // Bound only the metadata request. Downloads can take longer on slow links.
+        let update = tokio::time::timeout(std::time::Duration::from_secs(20), updater.check())
             .await
+            .map_err(|_| "Update check timed out".to_string())?
             .map_err(err)?;
         let metadata = update
             .as_ref()

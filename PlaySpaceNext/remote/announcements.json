@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "id": "playspace-update-2.4.1",
+    "title": {
+      "ru": "Доступно обновление PlaySpace 2.4.1",
+      "en": "PlaySpace 2.4.1 is available"
+    },
+    "body": {
+      "ru": "Откройте «Настройки» → «Общие» → «Обновления» и нажмите «Проверить обновления». После установки лаунчер будет сам проверять новые версии при запуске.",
+      "en": "Open Settings → General → Updates and select Check for updates. After you install 2.4.1, PlaySpace will check for new versions on startup."
+    },
+    "startsAt": "2026-12-20T19:00:00Z",
+    "endsAt": "2027-01-20T21:00:00Z",
+    "link": null
+  }
+]

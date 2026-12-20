@@ -154,10 +154,10 @@ async function run(label, version, action) {
       {operation:'window_action',payload:{action:'quit'}});}).catch(()=>{});
     if(browser) await browser.close().catch(()=>{});
     for(let i=0;i<40 && child.exitCode===null;i++) await delay(200);
-    if(child.exitCode===null) {child.kill(); throw Error('Fixture did not exit cleanly');}
-    assert.equal(child.exitCode,0);
-    await delay(500);
+    if(child.exitCode===null) child.kill();
   }
+  assert.equal(child.exitCode,0,'Fixture did not exit cleanly');
+  await delay(500);
   const [game]=read('games.json');
   assert.equal(game.Name,title);
   assert.equal(game.PlayedSeconds,7712);

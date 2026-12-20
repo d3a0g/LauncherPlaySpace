@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$SkipBuild,[string]$WebViewBootstrap='artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe',[string]$ResourcesRoot,[string]$BinaryPath,[string]$OutputDirectory)
+param([switch]$SkipBuild,[string]$WebViewBootstrap='artifacts/release-publication-2.0.0/MicrosoftEdgeWebview2Setup.exe',[string]$ResourcesRoot,[string]$BinaryPath,[string]$OutputDirectory,[string]$ToolsRoot,[string]$SigningRoot)
 $ErrorActionPreference='Stop'
 $workspace=Split-Path -Parent $PSScriptRoot
 $version=(Get-Content -LiteralPath (Join-Path $workspace 'PlaySpaceNext/package.json') -Raw|ConvertFrom-Json).version
@@ -9,6 +9,8 @@ $folder=if($OutputDirectory){[IO.Path]::GetFullPath($OutputDirectory)}else{Join-
 $app=Join-Path $folder 'app'
 [void][IO.Directory]::CreateDirectory($app)
 if(!$ResourcesRoot){$ResourcesRoot=$workspace}
+if(!$ToolsRoot){$ToolsRoot=Join-Path $workspace '.tools'}
+if(!$SigningRoot){$SigningRoot=$ResourcesRoot}
 if(!$BinaryPath){$BinaryPath=Join-Path $workspace 'PlaySpaceNext/src-tauri/target/release/playspace-next.exe'}
 $bootstrap=if([IO.Path]::IsPathRooted($WebViewBootstrap)){$WebViewBootstrap}else{Join-Path $ResourcesRoot $WebViewBootstrap}
 $binary=Get-Item -LiteralPath $BinaryPath
@@ -31,7 +33,7 @@ if(-not(Test-Path -LiteralPath (Join-Path $licenseRoot 'DEPENDENCIES.json'))){
     $licenseRoot=Join-Path $workspace 'artifacts/playspace-next-native/app/licenses'
 }
 Copy-Item -LiteralPath $licenseRoot -Destination $app -Recurse -Force
-$compiler=Join-Path $workspace '.tools/InnoSetup/ISCC.exe'
+$compiler=Join-Path $ToolsRoot 'InnoSetup/ISCC.exe'
 & $compiler ('/DAppVersion='+$version) ('/DPayloadDir='+$app) ('/DBuildOutput='+$folder) ('/DWebViewBootstrap='+$bootstrap) (Join-Path $workspace 'installer/PlaySpace2.iss') *> (Join-Path $folder 'installer-build.log')
 if($LASTEXITCODE -ne 0){throw 'Native installer compilation failed. Inspect installer-build.log.'}
 $installer=Join-Path $folder "LauncherPlaySpace-$version-Setup.exe"
@@ -39,7 +41,7 @@ $archive=Join-Path $folder "LauncherPlaySpace-$version-win-x64.zip"
 foreach($file in Get-ChildItem -LiteralPath $app -File -Recurse){if($file.LastWriteTime.Year -lt 1980 -or $file.LastWriteTime.Year -gt 2107){$file.LastWriteTimeUtc=[DateTime]::new(2000,1,1,0,0,0,[DateTimeKind]::Utc)}}
 Compress-Archive -Path (Join-Path $app '*') -DestinationPath $archive -CompressionLevel Optimal -Force
 Add-Type -AssemblyName System.Security
-$protected=Join-Path $ResourcesRoot '.secrets/playspace-updater-v2.key.dpapi'
+$protected=Join-Path $SigningRoot '.secrets/playspace-updater-v2.key.dpapi'
 try{
     $env:TAURI_SIGNING_PRIVATE_KEY=[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($protected),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
     Push-Location (Join-Path $workspace 'PlaySpaceNext')
