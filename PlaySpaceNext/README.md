@@ -32,6 +32,16 @@ Release: `%LOCALAPPDATA%/io.playspace.next.local`; debug: `PlaySpaceNext/.local-
 
 Фоновая проверка удалённых игр работает каждые 15 секунд. После 30 секунд подтверждённого отсутствия запись может быть убрана, с сохранением полной записи в `removed-games` внутри профиля. Недоступные диски, неоднозначные пути, обновления Steam и активные сеансы защищены. Игровые файлы и сохранения этой проверкой не удаляются.
 
+## Аналитика и диагностика 2.4.1
+
+При первом запуске после обновления можно разрешить статистику, отказаться или закрыть окно. Пока вы не дали согласие, лаунчер не создаёт идентификатор аналитики и не добавляет события в очередь. Отказ сохраняется, все функции остаются доступны. Отчёты об ошибках требуют отдельного согласия.
+
+В разделе **Настройки → Конфиденциальность → Аналитика и диагностика** доступны состав данных, политика конфиденциальности, выключение статистики, очистка очереди, удаление данных на сервере и сброс ID. События одной установки связаны случайным UUIDv4. Если хотите удалить их с сервера, сделайте это до сброса ID. Для удаления нужен отдельный ключ профиля.
+
+Локальная сборка без адреса сервера не отправляет события. В ней можно проверить согласие и ограниченную очередь. Удаление на сервере доступно при настроенном адресе, подключении к сети и наличии идентификатора.
+
+**English.** Analytics is opt-in. Closing the prompt does not grant consent. Declining keeps every feature available. Error reports need separate permission. In **Settings → Privacy → Analytics and diagnostics**, review the policy and data fields, turn sharing off, clear the queue or delete server data before resetting the installation ID. Events are pseudonymous. Local builds without a server address do not upload events.
+
 ## Разработка
 
 Нужны Node.js/npm, Rust stable MSVC x64, Visual Studio C++ Build Tools с Windows SDK и WebView2. Из этой папки:
@@ -53,6 +63,19 @@ npm run tauri build -- --no-bundle
 `npm run dev` — веб-предпросмотр без системных операций. Cargo собирает `src-tauri/target/release/playspace-next.exe`; публичный пакет содержит `LauncherPlaySpace.exe`.
 
 `tests/desktop.cjs` проверяет настоящий WebView2/IPC на изолированном профиле; `PLAYSPACE_NEXT_EXE` выбирает EXE. `tests/teardown.cjs` проверяет Workshop, кеш, офлайн и обе локали. Отчёты — в `test-results`. Эти сценарии не подтверждают реальные игровые сессии или совместимость каждого мода. Среда тестов описана в [DEVELOPMENT.md](../DEVELOPMENT.md).
+
+### Проверка аналитики
+
+После сборки интерфейса выполните команды ниже. Укажите путь к установленному пакету Playwright Core через переменную PLAYSPACE_PLAYWRIGHT_PACKAGE, если он недоступен через Node. Браузерный сценарий использует Microsoft Edge с тестовыми ответами IPC. Настольный сценарий запускает подлинный EXE 2.4.0, затем тестовую 2.4.1 со встроенным интерфейсом и без адреса сервера. Он создаёт отдельную тестовую библиотеку и запускает приложение в офлайн-режиме.
+
+~~~powershell
+node tests/analytics-ui.cjs
+$env:PLAYSPACE_BASELINE_EXE = 'D:\fixtures\2.4.0\LauncherPlaySpace.exe'
+$env:PLAYSPACE_NEXT_EXE = 'D:\fixtures\2.4.1\LauncherPlaySpace.exe'
+node tests/analytics-desktop.cjs
+~~~
+
+По умолчанию тест заменяет копию EXE в тестовом каталоге. Чтобы проверить копирование через Inno Setup и маркер обновления, укажите путь к ISCC.exe в PLAYSPACE_TEST_ISCC. Эту проверку выполняет отдельный тестовый установщик без ярлыков, регистрации, автозапуска и установки WebView. Сценарий не проверяет подписанный канал. Отчёты сохраняются в test-results или в папке PLAYSPACE_TEST_REPORT_DIR. Метрики сети охватывают внешние HTTP-ответы WebView и два снимка TCP-соединений дерева процессов.
 
 ## Обновления
 

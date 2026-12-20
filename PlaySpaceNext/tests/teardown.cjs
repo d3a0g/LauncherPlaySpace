@@ -17,6 +17,7 @@ let browser;
 (async()=>{try{
  for(let i=0;i<80;i++){try{browser=await playwright.chromium.connectOverCDP('http://127.0.0.1:9448',{timeout:1000});break;}catch{if(child.exitCode!==null)throw Error('Fixture launcher exited');await new Promise(r=>setTimeout(r,500));}}
  assert(browser,'WebView2 unavailable');const context=browser.contexts()[0],page=context.pages()[0];const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await require('./decline-analytics.cjs')(page);
  await page.getByRole('button',{name:'Мастерская модов',exact:true}).click();
  const region=page.getByRole('region',{name:'Моды',exact:true});await region.locator('.game-select select').selectOption(gameId);
  await region.getByRole('heading',{name:'Мастерская Steam',exact:true}).waitFor();

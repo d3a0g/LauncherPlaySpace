@@ -78,6 +78,7 @@ pub(crate) fn lock(profile: &Path) -> Result<File, String> {
     options.open(profile.join("next-runtime.lock")).map_err(|_|"Сейчас работает игровой сеанс или открыто окно инструмента. Повторите изменение библиотеки после его завершения.".into())
 }
 pub(crate) fn save(profile: &Path, games: &[Value]) -> Result<(), String> {
+    let scope = crate::analytics::Scope::current();
     let path = profile.join("games.json");
     let token = uuid::Uuid::new_v4().simple().to_string();
     let temporary = profile.join(format!(".games-{token}.tmp"));
@@ -109,6 +110,7 @@ pub(crate) fn save(profile: &Path, games: &[Value]) -> Result<(), String> {
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
+        scope.failure(crate::analytics::Fault::LibraryWrite);
     }
     result
 }

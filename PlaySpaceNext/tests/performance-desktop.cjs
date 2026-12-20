@@ -66,6 +66,7 @@ async function start() {
     const context = browser.contexts()[0];
     const page = context.pages()[0] || await context.waitForEvent('page', {timeout: 10000});
     page.on('pageerror', error => errors.push(error.message));
+    await require('./decline-analytics.cjs')(page);
     const invoke = (operation, payload) => page.evaluate(
       ([operation, payload]) => window.__TAURI_INTERNALS__.invoke('request', {operation, payload}), [operation, payload]);
     return {child, browser, page, errors, invoke,

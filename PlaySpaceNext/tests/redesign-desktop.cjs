@@ -111,6 +111,7 @@ async function measure(name, millis = 8000) {
     const context=browser.contexts()[0];
     const page=context.pages()[0]??await context.waitForEvent('page', {timeout:8000});
     page.on('pageerror', e => (report.pageErrors ??= []).push(e.message));
+    if (!baseline) await require('./decline-analytics.cjs')(page);
     const cdp=await context.newCDPSession(page);
     await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:940,deviceScaleFactor:1,mobile:false});
     try { await page.locator('.games-grid .cover img').first().waitFor({timeout:14000}); }

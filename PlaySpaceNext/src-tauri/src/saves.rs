@@ -164,6 +164,7 @@ fn snapshot(root: &Path, c: &Value, id: &str) -> Result<Value> {
     Ok(v)
 }
 fn create(profile: &Path, g: &Value, c: &Value, kind: &str) -> Result<Value> {
+    let scope = crate::analytics::Scope::current();
     closed(g)?;
     let _write = SNAPSHOT_WRITES.lock().map_err(err)?;
     let source = source(profile, c)?;
@@ -244,6 +245,9 @@ fn create(profile: &Path, g: &Value, c: &Value, kind: &str) -> Result<Value> {
     if stage.exists() {
         no_links(&stage)?;
         fs::remove_dir_all(&stage).map_err(err)?;
+    }
+    if outcome.is_err() {
+        scope.failure(crate::analytics::Fault::BackupWrite);
     }
     outcome
 }
@@ -340,6 +344,7 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
             Ok(())
         })();
         if let Err(error) = result {
+            crate::analytics::Scope::current().failure(crate::analytics::Fault::BackupWrite);
             for (target, previous, expected) in touched.iter().rev() {
                 if hash(target).ok().is_some_and(|h| h == *expected) {
                     if let Some(bytes) = previous {

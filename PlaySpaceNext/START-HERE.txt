@@ -1,4 +1,5 @@
-PlaySpace 2.4.0 / Windows x64
+PlaySpace 2.4.1 / Windows x64
+Версия в подготовке / Unreleased
 
 Запустите LauncherPlaySpace.exe. Требуется Microsoft Edge WebView2 Runtime.
 Установщик проверяет WebView2 и при необходимости устанавливает Runtime
@@ -7,6 +8,19 @@ PlaySpace 2.4.0 / Windows x64
 Run LauncherPlaySpace.exe. Microsoft Edge WebView2 Runtime is required.
 The installer checks WebView2 and can install the official Microsoft Runtime.
 .NET is not required. Select RU / EN in the top bar.
+
+Аналитика и диагностика / Analytics and diagnostics
+Статистика добровольна. Отказ сохраняется и не ограничивает функции.
+Закрытие окна не даёт согласия. Для отчётов об ошибках нужно отдельное разрешение.
+Откройте Настройки → Конфиденциальность → Аналитика и диагностика.
+Там доступны состав данных, политика конфиденциальности и управление очередью.
+Если хотите удалить данные на сервере, сделайте это до сброса ID.
+
+Statistics are optional. Declining keeps every feature available.
+Closing the prompt does not grant consent. Error reports require separate permission.
+Open Settings → Privacy → Analytics and diagnostics to review the data fields
+and privacy policy, change consent or clear the queue.
+To delete server data, do so before resetting your installation ID.
 
 Профиль / Profile: %LOCALAPPDATA%\io.playspace.next.local
 Профиль 1.x сохраняется в %LOCALAPPDATA%\GameLauncherPRO.

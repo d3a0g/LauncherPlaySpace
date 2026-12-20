@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {open} from '@tauri-apps/plugin-dialog';
 import {request} from './api';
+import {actionTracker} from './analytics';
 import {t} from './i18n';
 import type {Game} from './types';
 export function LibraryTools({games,onChanged}:{games:Game[];onChanged:()=>Promise<void>}){
@@ -13,7 +14,15 @@ export function LibraryTools({games,onChanged}:{games:Game[];onChanged:()=>Promi
  return <section className="native-section"><h3>{t('Управление библиотекой')}</h3>{error&&<p role="alert">{error}</p>}
  <fieldset disabled={busy}><legend>{t('Поиск локальных игр')}</legend><button className="button" onClick={()=>void run(async()=>{const path=await open({directory:true,multiple:false});if(typeof path==='string'){setCandidates(await request<any[]>('library_tools',{action:'scan_folder',path}));setChecked([]);}})}>{t('Выбрать папку')}</button>
  {candidates.map(c=><label className="native-toggle" key={c.path}><input type="checkbox" checked={checked.includes(c.path)} onChange={e=>setChecked(ids=>e.target.checked?[...ids,c.path]:ids.filter(x=>x!==c.path))}/><span>{c.name} · {c.confidence==='game'?t('Игра'):t('Проверь EXE')}<small className="file-path">{c.path}</small></span></label>)}
- {!!checked.length&&<button className="button" onClick={()=>void run(async()=>{for(const path of checked)await request('save_game',{path});setCandidates([]);setChecked([]);})}>{t('Добавить выбранные')}</button>}</fieldset>
+ {!!checked.length&&<button className="button" onClick={()=>void run(async()=>{
+   const report=actionTracker();
+   let imported=false;
+   for(const path of checked){
+     const added=await request<{id:string}>('save_game',{path});
+     if(!imported&&added?.id&&!games.some(g=>g.id===added.id)){report('game_import_completed');imported=true;}
+   }
+   setCandidates([]);setChecked([]);
+ })}>{t('Добавить выбранные')}</button>}</fieldset>
  <fieldset disabled={busy}><legend>{t('Массовые действия')}</legend><div className="native-actions"><button className="button" onClick={()=>setSelected(games.map(g=>g.id))}>{t('Выбрать все')}</button><button className="button" onClick={()=>setSelected([])}>{t('Снять выделение')}</button><button disabled={!selected.length} className="button" onClick={()=>bulk('IsPinned',true)}>{t('Закрепить')}</button><button disabled={!selected.length} className="button" onClick={()=>bulk('IsPinned',false)}>{t('Открепить')}</button>
  <button disabled={!selected.length} className="button" onClick={()=>bulk('Hidden',true)}>{t('Скрыть')}</button><button disabled={!selected.length} className="button" onClick={()=>bulk('Hidden',false)}>{t('Показать')}</button><select aria-label={t('Статус прохождения')} defaultValue="" disabled={!selected.length} onChange={e=>{if(e.target.value)bulk('PlayStatus',e.target.value);e.target.value='';}}><option value="">{t('Статус прохождения')}</option><option value="planned">{t('Планирую')}</option><option value="playing">{t('Прохожу')}</option><option value="completed">{t('Пройдено')}</option><option value="paused">{t('Отложено')}</option></select><select aria-label={t('Добавить в коллекцию')} value="" disabled={!selected.length} onChange={e=>{const name=e.target.value;if(name)void run(()=>request('workspace',{area:'collections',action:'bulk_add',ids:selected,name}));}}><option value="">{t('Добавить в коллекцию')}</option>{collections.map(name=><option key={name}>{name}</option>)}</select>
  <button className="button" disabled={!selected.length} onClick={()=>bulk('CustomArtworkPath','')}>{t('Вернуть обложки магазина')}</button>

@@ -104,6 +104,7 @@ fn publish(profile: &Path, report: &Report) {
 }
 
 fn scan(profile: PathBuf, game: Option<Value>, cancel: Arc<AtomicBool>, mut report: Report) {
+    let scope = crate::analytics::Scope::current();
     let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let monitor = monitor::get(&profile);
         let hardware = monitor.hardware();
@@ -196,6 +197,7 @@ fn scan(profile: PathBuf, game: Option<Value>, cancel: Arc<AtomicBool>, mut repo
     }));
 
     let done = if output.is_err() {
+        scope.failure(crate::analytics::Fault::DoctorScan);
         "error"
     } else if cancel.load(Ordering::Relaxed) {
         "cancelled"
@@ -206,6 +208,7 @@ fn scan(profile: PathBuf, game: Option<Value>, cancel: Arc<AtomicBool>, mut repo
     report.stage = done.into();
     if done == "completed" {
         report.progress = 100;
+        scope.native(crate::analytics::NativeEvent::DoctorScanCompleted);
     }
     report.findings.truncate(240);
     report
@@ -219,6 +222,7 @@ fn scan(profile: PathBuf, game: Option<Value>, cancel: Arc<AtomicBool>, mut repo
     let saved = performance::save_record(&profile, REPORTS, &report.id, &report).is_ok();
     let monitor = monitor::get(&profile);
     if !saved {
+        scope.failure(crate::analytics::Fault::DoctorWrite);
         monitor.notify("historyWriteFailed", None);
     }
     monitor.notify(

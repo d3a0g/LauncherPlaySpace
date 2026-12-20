@@ -78,7 +78,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut / Создать ярлык на рабочем столе"; Flags: unchecked
 
 [Files]
-Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "\playspace-install-origin.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#WebViewBootstrap}"; DestDir: "{tmp}"; DestName: "PlaySpace-WebView2Setup.exe"; Flags: dontcopy
 
 [Icons]
@@ -91,17 +91,120 @@ Type: files; Name: "{group}\LauncherPlaySpace - Safe Mode.lnk"
 
 [Run]
 ; The legacy 1.0.6 worker restarts the EXE itself, so its unflagged run must not launch twice.
-Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: UpdateRestartRequested
+Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: UpdateRestartRequested; BeforeInstall: WriteInstallOrigin
 
 [Code]
 #include "PlaySpaceInstallerUi.iss"
 
 const
   WebViewClient = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  OriginFile = '{app}\playspace-install-origin.txt';
+#ifdef SmokeTest
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\LauncherPlaySpace.PlaySpace2.LocalSmoke_is1';
+#else
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{9DB01324-66DD-4DA3-B7B0-042139280B20}_is1';
+#endif
+
+var
+  InstallOrigin: String;
+  OriginHandled: Boolean;
 
 function UpdateRestartRequested: Boolean;
 begin
   Result := ExpandConstant('{param:PLAYSPACERESTART|0}') = '1';
+end;
+
+// This local hint contains no ID or user data. It grants no consent.
+// Check the target before Inno creates a new executable and uninstall entry.
+function EmptyFolder(const Path: String): Boolean;
+  external 'PathIsDirectoryEmptyW@shlwapi.dll stdcall';
+
+function DetectInstallOrigin: String;
+var
+  AppDir, Profile: String;
+  Uninstaller: TFindRec;
+begin
+  Result := 'existing';
+  AppDir := ExpandConstant('{app}');
+  Profile := ExpandConstant('{localappdata}\io.playspace.next.local');
+  if UpdateRestartRequested or FileExists(AddBackslash(AppDir) + '{#AppExe}') or
+     RegKeyExists(HKCU64, UninstallKey) or RegKeyExists(HKCU32, UninstallKey) or
+     FileExists(Profile + '\preferences.json') or FileExists(Profile + '\games.json') or
+     FileExists(Profile + '\analytics\state.dat') or FileExists(Profile + '\client-version.txt') or
+     FileExists(ExpandConstant('{localappdata}\GameLauncherPRO\games.json')) then
+    Exit;
+  if FindFirst(AddBackslash(AppDir) + 'unins???.exe', Uninstaller) then
+  begin
+    FindClose(Uninstaller);
+    Exit;
+  end;
+  // An override might point to another profile. Do not follow it or inspect its contents.
+  Result := 'unknown';
+  if (GetEnv('PLAYSPACE_NEXT_PROFILE') <> '') or FileOrDirExists(Profile) or
+     (DirExists(AppDir) and not EmptyFolder(AppDir)) then
+    Exit;
+  Result := 'new';
+end;
+
+function IsOriginMarker(const Path: String): Boolean;
+var
+  Size, Sep: Integer;
+  Data: AnsiString;
+  Kind, Value: String;
+  Version: Int64;
+begin
+  Result := False;
+  if not FileSize(Path, Size) or (Size < 9) or (Size > 64) then Exit;
+  if not LoadStringFromFile(Path, Data) then Exit;
+  Value := String(Data);
+  Sep := Pos(':', Value);
+  if Sep < 2 then Exit;
+  Kind := Copy(Value, 1, Sep - 1);
+  Result := ((Kind = 'new') or (Kind = 'existing') or (Kind = 'unknown')) and
+    StrToVersion(Copy(Value, Sep + 1, Length(Value)), Version);
+end;
+
+function ReplaceMarker(const Source, Destination: String; Flags: Cardinal): Boolean;
+  external 'MoveFileExW@kernel32.dll stdcall';
+
+procedure WriteInstallOrigin;
+var
+  Marker, Staged: String;
+begin
+  // [Run] happens after commit but before ssPostInstall. Do not write twice
+  // if an auto-restarted client has already consumed the marker.
+  if OriginHandled then Exit;
+  OriginHandled := True;
+  // Never truncate an unrelated file or write through an existing link.
+  try
+    Marker := ExpandConstant(OriginFile);
+    if FileOrDirExists(Marker) and not IsOriginMarker(Marker) then Exit;
+    Staged := GenerateUniqueName(ExpandConstant('{app}'), '.tmp');
+    try
+      if SaveStringToFile(Staged, AnsiString(InstallOrigin + ':{#AppVersion}'), False) then
+        if ReplaceMarker(Staged, Marker, 1) then Exit; // MOVEFILE_REPLACE_EXISTING
+      if IsOriginMarker(Marker) then DeleteFile(Marker);
+      Log('PlaySpace install origin unavailable.');
+    finally
+      if FileExists(Staged) then DeleteFile(Staged);
+    end;
+  except
+    Log('Could not persist optional install origin.');
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then WriteInstallOrigin;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Marker: String;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+  Marker := ExpandConstant(OriginFile);
+  if IsOriginMarker(Marker) then DeleteFile(Marker);
 end;
 
 function RuntimeAt(Root: Integer): Boolean;
@@ -137,6 +240,12 @@ var
   ExitCode: Integer;
 begin
   Result := '';
+  InstallOrigin := 'unknown';
+  try
+    InstallOrigin := DetectInstallOrigin;
+  except
+    Log('PlaySpace install origin uncertain.');
+  end;
   if GetPackedVersion(ExpandConstant('{app}\{#AppExe}'), InstalledVersion) and
      StrToVersion('{#AppVersion}', NewVersion) then
     if ComparePackedVersion(InstalledVersion, NewVersion) > 0 then

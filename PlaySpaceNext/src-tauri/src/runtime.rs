@@ -73,6 +73,23 @@ pub(crate) fn launch_with_benchmark(
     app: &tauri::AppHandle,
     benchmark: Option<Benchmark>,
 ) -> Result<Value> {
+    use crate::analytics::{NativeEvent, Scope};
+    let scope = Scope::current();
+    scope.native(NativeEvent::GameLaunchStarted);
+    let result = launch_tracked(profile, p, app, benchmark, scope);
+    if result.is_err() {
+        scope.native(NativeEvent::GameLaunchFailed);
+    }
+    result
+}
+
+fn launch_tracked(
+    profile: &Path,
+    p: &Value,
+    app: &tauri::AppHandle,
+    benchmark: Option<Benchmark>,
+    scope: crate::analytics::Scope,
+) -> Result<Value> {
     let startup_guard = crate::library::lock(profile)?;
     let mut g = game(profile, p)?;
     let profile_id = str(p, "launchProfile");
@@ -294,6 +311,7 @@ pub(crate) fn launch_with_benchmark(
                 }
                 if !observed {
                     observed = true;
+                    scope.native(crate::analytics::NativeEvent::GameLaunchSuccess);
                     last = Instant::now();
                     let _ = update_game(&profile, &id, |g| {
                         set(g, "LastLaunchUtc", json!(now()));
@@ -413,6 +431,7 @@ pub(crate) fn launch_with_benchmark(
                     None
                 };
                 Attempt::save(&profile, &id, "targetUnavailable", code, false);
+                scope.native(crate::analytics::NativeEvent::GameLaunchFailed);
                 break;
             }
         }

@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {open,save} from '@tauri-apps/plugin-dialog';
 import {Check,LoaderCircle,Wrench,X} from 'lucide-react';
 import {request,artwork} from './api';
+import {runToolAction} from './analytics';
 import {currentLanguage,setLanguage,t,useLanguage,type Language} from './i18n';
 import type {Game} from './types';
 import {ModProfiles,ThunderstoreProfiles} from './ModProfiles';
@@ -18,7 +19,7 @@ import {SettingsCategories} from './SettingsCategories';
 import {LaunchProfiles} from './LaunchProfiles';
 type Data=Record<string,any>;
 const workspaceAreas=['settings','collections','history','duplicates','storage','backup-settings','game'];
-export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChanged,onPerformance}:{id:string;title:string;games:Game[];selectedId:string|null;onSelect:(id:string)=>void;onClose:()=>void;onChanged:()=>Promise<void>;onPerformance?:()=>void}){
+export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChanged,onPerformance,onPrivacy}:{id:string;title:string;games:Game[];selectedId:string|null;onSelect:(id:string)=>void;onClose:()=>void;onChanged:()=>Promise<void>;onPerformance?:()=>void;onPrivacy:()=>void}){
   const fullscreen=id==='controller';
   const language=useLanguage();const [data,setData]=useState<any>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [form,setForm]=useState<Data>({}),[query,setQuery]=useState(''),[plan,setPlan]=useState<any>(null),[catalog,setCatalog]=useState<any>(null),[runtime,setRuntime]=useState<Data>({downloads:[],sessions:[]});
@@ -27,7 +28,7 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
   const params={id:selectedId};
   async function execute(operation:string,payload:Data={},message='Готово',reload=false){
     if(pending.current)return;pending.current=true;setBusy(true);setError('');setNotice('');
-    try{const result=await request<any>(operation,payload);if(reload)await load();await onChanged();setNotice(t(message));return result;}catch(e){setError(t(String(e)));}finally{pending.current=false;setBusy(false);}
+    try{const result=await runToolAction(operation,payload.action,()=>request<any>(operation,payload));if(reload)await load();await onChanged();setNotice(t(message));return result;}catch(e){setError(t(String(e)));}finally{pending.current=false;setBusy(false);}
   }
   async function load(){
     const current=++generation.current;let result:any;
@@ -108,8 +109,9 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
           }}))}</div>
         </>},
         {id:'updates',title:'Обновления',labels:['Проверить обновления','Версия PlaySpace'],content:<AppUpdater execute={execute}/>},
-        {id:'privacy',title:'Конфиденциальность',labels:['Локальные данные','Выбрать папку'],content:
-          <div className="native-actions">{action('Выбрать папку',()=>void execute('open_folder',{target:'profile'}))}</div>},
+        {id:'privacy',title:'Локальные данные',labels:['Конфиденциальность','Аналитика и диагностика','Статистика использования','Отчёты об ошибках','Выбрать папку'],content:
+          <div className="native-actions">{action('Выбрать папку',()=>void execute('open_folder',{target:'profile'}))}
+            {action('Аналитика и диагностика',onPrivacy)}</div>},
         {id:'notifications',title:'Уведомления',labels:['Объявления','Оформление'],content:<RemoteSettings/>}
       ]}/>}
       {id==='collections'&&data&&<><div className="native-actions"><input aria-label={t('Имя коллекции')} placeholder={t('Имя коллекции')} value={query} onChange={e=>setQuery(e.target.value)}/>{action('Создать коллекцию',()=>void execute('workspace',{area:id,action:'create',name:query},'Готово',true))}</div>{rows(data.Names,(name:string)=><div className="native-row" key={name}><strong>{name}</strong><div>{action('Состав коллекции',()=>setForm({collection:name}))}{action('Переименовать',()=>{const next=window.prompt(t('Название'),name);if(next)void execute('workspace',{area:id,action:'rename',original:name,name:next},'Готово',true);})}{action('Удалить',()=>void execute('workspace',{area:id,action:'remove',name},'Готово',true))}</div></div>)}{form.collection&&<div className="native-section"><h3>{form.collection}</h3>{games.map(g=><label className="native-toggle" key={g.id}><input type="checkbox" checked={data.Members?.[g.id]?.includes(form.collection)??false} disabled={busy} onChange={e=>void execute('workspace',{area:id,action:'set',id:g.id,name:form.collection,included:e.target.checked},'Готово',true)}/>{g.name}</label>)}</div>}</>}

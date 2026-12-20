@@ -32,6 +32,7 @@ let browser;const issues=[];
    assert(browser,'Desktop WebView2 did not become available');
    const context=browser.contexts()[0];const page=context.pages()[0]??await context.waitForEvent('page');
    page.on('pageerror',e=>issues.push(e.message));
+   await require('./decline-analytics.cjs')(page);
    await page.getByRole('heading',{name:'Библиотека',exact:true}).waitFor({timeout:20000});
    await page.getByRole('button',{name:'Portal 2',exact:true}).waitFor({timeout:20000});
    await page.waitForFunction(()=>document.querySelectorAll('.games-grid .cover img').length===4,null,{timeout:20000});

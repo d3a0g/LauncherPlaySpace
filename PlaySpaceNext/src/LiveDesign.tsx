@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {History, Layers3, RefreshCw, Trash2, X} from 'lucide-react';
 import {desktop,request} from './api';
+import {actionTracker} from './analytics';
 import {t,useLanguage,type Language} from './i18n';
 import {themeNames,type CalendarRule,type Theme} from './atmosphere';
 import type {DesignArt} from './AtmosphereScene';
@@ -48,7 +49,9 @@ export function useDesignChannel(prefs:Preferences,ready:boolean,visible:boolean
     operation.current=true;
     if(!automatic){setWorking(action);setError(false);setMessage('');}
     try{
+      const report=actionTracker();
       const result=await request<{state?:ResultStatus}>('live_design',{action,automatic});
+      if(result.state==='installed')report('live_design_applied');
       if(!automatic||result.state==='installed')await reload();
       if(!automatic||news&&result.state==='installed'){
         setError(false);

@@ -20,6 +20,8 @@ import {Atmosphere,AtmosphereBanner,useCalendarDate,useMotionSafety} from './Atm
 import {defaultAtmosphere,readAtmosphere,resolveTheme,type AtmospherePreferences,type Theme} from './atmosphere';
 import {AtmosphereSettings} from './AtmosphereSettings';
 import {LiveDesignSettings,useDesignChannel,useThemeArt} from './LiveDesign';
+import {AnalyticsConsent,AnalyticsSettings,useAnalytics} from './AnalyticsPrivacy';
+import {actionTracker} from './analytics';
 
 const NativeTools=lazy(()=>import('./NativeTools').then(module=>({default:module.NativeTools})));
 
@@ -42,6 +44,7 @@ const modTools=['mods','graphics','saves','sounds'];
 const settingTools=['settings','backup-settings','admin'];
 const settingsTabs=[
   {id:'settings',label:'Общие'},
+  {id:'privacy',label:'Конфиденциальность'},
   {id:'atmosphere',label:'Сезонное оформление'},
   {id:'live-design',label:'Live Design'},
   {id:'project-support',label:'Поддержать проект'},
@@ -61,6 +64,7 @@ export function App(){
   const [ready,setReady]=useState(!desktop);
   const [page,setPage]=useState<Page>('library');
   const [activeTool,setActiveTool]=useState<string|null>(null);
+  const privacy=useAnalytics(ready,page,activeTool==='privacy');
   const [performanceTab,setPerformanceTab]=useState<PerformanceTab>('live');
   const [diagnosticGame,setDiagnosticGame]=useState('');
   const [selected,setSelected]=useState<string|null>(null);
@@ -228,11 +232,21 @@ export function App(){
   const pin=useCallback((target:Game)=>void run('Закрепление игры',()=>request('pin',{id:target.id}),true),[run]);
   const openStore=useCallback((target:Game)=>void run('Открытие Steam',()=>request('open_store',{id:target.steamAppId})),[run]);
   const gameSettings=useCallback((id:string)=>{setSelected(id);setCenter(false);setPage('tools');setActiveTool('game');},[]);
-  const scan=()=>void run('Поиск установленных игр',()=>request('scan'),true);
-  const importGames=()=>void run('Импорт библиотеки',()=>request('import_legacy'),true);
+  const scan=()=>void run('Поиск установленных игр',async()=>{
+    const report=actionTracker();
+    if((await request<{added:number}>('scan')).added>0)report('game_import_completed');
+  },true);
+  const importGames=()=>void run('Импорт библиотеки',async()=>{
+    const report=actionTracker();
+    if((await request<{imported:number}>('import_legacy')).imported>0)report('game_import_completed');
+  },true);
   const add=()=>void run('Добавление игры',async()=>{
     const path=await open({multiple:false,directory:false,filters:[{name:t('Приложения Windows'),extensions:['exe']}]});
-    if(typeof path==='string')await request('save_game',{path});
+    if(typeof path==='string'){
+      const report=actionTracker();
+      const added=await request<{id:string}>('save_game',{path});
+      if(added?.id&&!data.games.some(g=>g.id===added.id))report('game_import_completed');
+    }
   },true);
   function storeDetails(item:Recommendation){
     void run('Описание игры',async()=>setDetails(await request('store_details',{id:item.id,language})));
@@ -255,10 +269,12 @@ export function App(){
   function renderTool(id:string,embedded=false){
     return <Suspense fallback={<div className="notice" role="status"><LoaderCircle className="spin" size={16}/>{t('Загрузка…')}</div>}><NativeTools key={id} id={id} title={id==='game'?'Параметры игры':data.tools.find(tool=>tool.id===id)?.title??id}
       games={data.games} selectedId={selected} onSelect={setSelected} onClose={()=>embedded?setCenter(false):setActiveTool(null)}
-      onChanged={refresh} onPerformance={()=>openDiagnostics('performance','','settings')}/></Suspense>;
+      onChanged={refresh} onPerformance={()=>openDiagnostics('performance','','settings')} onPrivacy={()=>tool('privacy')}/></Suspense>;
   }
   async function saveAtmosphere(next:AtmospherePreferences){
+    const report=actionTracker();
     const value=desktop?await request<Record<string,unknown>>('workspace',{area:'settings',action:'save',value:{Atmosphere:next}}):{...prefs,Atmosphere:next};
+    if(next.theme!==settings.theme&&readAtmosphere(value).theme===next.theme)report('theme_changed');
     replacePrefs(value);setPreview(undefined);
   }
   function gameSection(section:Exclude<GameSection,'overview'>){
@@ -277,6 +293,7 @@ export function App(){
   return <div className={`app-shell redesign-shell theme-${theme} ${sidebarOpen?'':'sidebar-collapsed'}`}
     data-atmosphere={theme} data-motion={motion} data-paused={paused} style={{'--theme-accent':settings.quality==='off'?undefined:themeArt?.accent} as CSSProperties}>
     <Atmosphere theme={theme} options={settings} motion={motion} paused={paused} art={themeArt}/>
+    {ready&&<AnalyticsConsent privacy={privacy}/>}
     {activeTool==='controller'&&renderTool('controller')}
     <header className="topbar launcher-header">
       <div className="brand" data-tauri-drag-region>
@@ -364,7 +381,8 @@ export function App(){
               className={activeTool===item.id?'selected':''} aria-current={activeTool===item.id?'page':undefined}
               onClick={()=>tool(item.id)}>{t(item.title)}</button>)}
           </nav>
-          {activeTool==='atmosphere'?<AtmosphereSettings options={settings} theme={theme} preview={preview} onPreview={setPreview} onSave={saveAtmosphere}/>:
+          {activeTool==='privacy'?<AnalyticsSettings privacy={privacy} offline={prefs.OfflineMode===true}/>:
+            activeTool==='atmosphere'?<AtmosphereSettings options={settings} theme={theme} preview={preview} onPreview={setPreview} onSave={saveAtmosphere}/>:
             activeTool==='live-design'?<LiveDesignSettings channel={design} theme={theme} version={version}/>:
               activeTool==='project-support'?<ProjectSupport/>:renderTool(activeTool)}
         </>}

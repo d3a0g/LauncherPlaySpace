@@ -1153,6 +1153,7 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
         }
         crate::saves::closed(&g)?;
         let job = downloads::begin("Mod installation");
+        let scope = crate::analytics::Scope::current();
         let stage = profile.join(format!("mod-staging/{}", id()));
         fs::create_dir_all(&stage).map_err(err)?;
         let result = (|| {
@@ -1256,6 +1257,9 @@ pub fn handle(profile: &Path, p: &Value) -> Result<Value> {
             history(profile, &g, "Mods", "Managed mods installed");
             Ok(result)
         })();
+        if action != "inspect" && result.as_ref().is_err_and(|e| e != "Cancelled") {
+            scope.failure(crate::analytics::Fault::WorkshopInstall);
+        }
         downloads::finish(&job, &result);
         if stage.exists() {
             no_links(&stage)?;

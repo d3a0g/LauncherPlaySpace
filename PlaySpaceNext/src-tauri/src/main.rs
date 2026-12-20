@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::{Emitter, Manager};
 mod admin;
+mod analytics;
 mod artwork_sources;
 mod common;
 mod discovery;
@@ -84,7 +85,15 @@ async fn request(
     app: tauri::AppHandle,
 ) -> Result<Value, String> {
     if operation == "app_update" {
-        return updater::handle(app, &state.profile, &payload.unwrap_or(json!({}))).await;
+        let scope = analytics::Scope::current();
+        let args = payload.unwrap_or(json!({}));
+        let result = updater::handle(app, &state.profile, &args).await;
+        if args["action"] == "install" && args["confirmed"] == true
+            && result.as_ref().is_err_and(|e| e != "Cancelled")
+        {
+            scope.failure(analytics::Fault::UpdaterInstall);
+        }
+        return result;
     }
     if !allowed(&operation) {
         return Err("Unknown operation".into());
@@ -198,6 +207,7 @@ pub(crate) fn set_launcher_visible(
 }
 
 fn main() {
+    let launch = std::time::Instant::now();
     let args: Vec<_> = std::env::args_os().collect();
     if args.get(1).is_some_and(|s| s == "--verify-remote-config") {
         let result = args
@@ -235,10 +245,26 @@ fn main() {
             }
         }
     }
+    // Detect a fresh installation before WebView2 creates its own profile.
+    let context = tauri::generate_context!();
+    let initial_profile = std::env::var_os("LOCALAPPDATA")
+        .map(|dir| PathBuf::from(dir).join(&context.config().identifier));
+    let origin = analytics::initial_origin(initial_profile);
+    // Only an unwinding main loop indicates a confirmed fatal Rust panic.
+    // Do not infer crashes from stale state, power loss or a background panic.
+    struct ExitGuard;
+    impl Drop for ExitGuard {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                analytics::shutdown(true);
+            }
+        }
+    }
+    let _exit_guard = ExitGuard;
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
             let project = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .parent()
                 .unwrap()
@@ -252,6 +278,7 @@ fn main() {
             };
             let legacy = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
                 .join("GameLauncherPRO/games.json");
+            analytics::init(&profile, launch, origin);
             let english = common::language(&profile) == "en";
             let menu = tauri::menu::Menu::with_items(
                 app,
@@ -337,7 +364,21 @@ fn main() {
             app.manage(NativeState { profile, legacy });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![request])
-        .run(tauri::generate_context!())
-        .expect("PlaySpace Next could not start");
+        .invoke_handler(tauri::generate_handler![
+            request,
+            analytics::analytics_status,
+            analytics::analytics_consent,
+            analytics::analytics_clear_queue,
+            analytics::analytics_delete_data,
+            analytics::analytics_reset_id,
+            analytics::analytics_track,
+            analytics::analytics_activity
+        ])
+        .build(context)
+        .expect("PlaySpace Next could not start")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                analytics::shutdown(false);
+            }
+        });
 }

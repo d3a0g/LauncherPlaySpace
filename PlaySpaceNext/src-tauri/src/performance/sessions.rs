@@ -549,6 +549,8 @@ impl LaunchWatch {
             active.record.started_at = common::now();
             active.record.hardware = self.monitor.hardware().clone();
             active.view.state = "recording";
+            crate::analytics::Scope::current()
+                .native(crate::analytics::NativeEvent::PerformanceRecordingStarted);
             active.capture_attempted = options.fps;
             active.view.frames = if options.fps {
                 match Capture::start(&self.path, identity.pid, identity.start, duration as u32) {
@@ -635,6 +637,7 @@ impl LaunchWatch {
         }
         let success = active.save(&self.path, &self.monitor, status).is_ok();
         let notice = if !success {
+            crate::analytics::Scope::current().failure(crate::analytics::Fault::PerformanceWrite);
             "historyWriteFailed"
         } else if status == "targetUnavailable" {
             "targetUnavailable"

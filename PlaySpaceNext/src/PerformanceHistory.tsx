@@ -1,4 +1,5 @@
 import {useEffect, useState} from 'react';
+import {actionTracker} from './analytics';
 import {save} from '@tauri-apps/plugin-dialog';
 import {ArrowDownToLine, GitCompare, History, Trash2} from 'lucide-react';
 import {Chart, DiagnosticEmpty, ExportPreview, NoticeText, SensorValue} from './DiagnosticsUi';
@@ -200,8 +201,11 @@ export function PerformanceHistory({games, initialGame, onGraphics}: {games: Gam
             <option value="">{b('Выберите запись', 'Select a recording')}</option>
             {list.sessions.map(session => <option key={session.id} value={session.id}>{session.gameName || label(session.kind)} · {timestamp(session.startedAt)}</option>)}
           </select></label>)}
-        <button className="button" disabled={busy || !a || !other || a === other} onClick={() => void run(async () =>
-          setComparison(await performanceRequest<Comparison>('compare', {a, b: other})))}>
+        <button className="button" disabled={busy || !a || !other || a === other} onClick={() => void run(async () => {
+          const report = actionTracker();
+          setComparison(await performanceRequest<Comparison>('compare', {a, b: other}));
+          report('performance_comparison_opened');
+        })}>
           <GitCompare size={16}/> {b('Сравнить', 'Compare')}</button>
       </div>}
     </section>

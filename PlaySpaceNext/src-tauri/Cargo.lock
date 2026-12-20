@@ -2884,10 +2884,11 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "playspace-next"
-version = "2.4.0"
+version = "2.4.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "getrandom 0.4.3",
  "html-escape",
  "image",
  "regex",
@@ -2902,10 +2903,12 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
+ "tokio",
  "uuid",
  "windows 0.62.2",
  "windows-sys 0.59.0",
  "winreg 0.55.0",
+ "zeroize",
  "zip 2.6.1",
 ]
 

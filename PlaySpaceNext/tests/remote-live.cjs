@@ -9,6 +9,7 @@ let browser;
 (async()=>{try{
  for(let i=0;i<100;i++){try{browser=await playwright.chromium.connectOverCDP('http://127.0.0.1:9451',{timeout:800});break;}catch{if(child.exitCode!==null)throw Error('Native app exited');await new Promise(r=>setTimeout(r,300));}}
  assert(browser,'WebView2 did not open');const page=browser.contexts()[0].pages()[0];
+ await require('./decline-analytics.cjs')(page);
  const ipc=(operation,payload)=>page.evaluate(({operation,payload})=>window.__TAURI_INTERNALS__.invoke('request',{operation,payload}),{operation,payload});
  await page.getByRole('button',{name:'Settings',exact:true}).waitFor();await page.getByRole('button',{name:'Settings',exact:true}).click();
  await page.getByRole('button',{name:'Notifications',exact:true}).click();
