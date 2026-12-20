@@ -9,6 +9,17 @@ beforeEach(()=>{
 });
 afterEach(()=>vi.unstubAllGlobals());
 describe('remote configuration application',()=>{
+  it('omits the 2.4.0 upgrade prompt without hiding other announcements',async()=>{
+    const remote=await import('./remote');
+    const next=structuredClone(remote.remoteSnapshot());
+    const copy={ru:'Тест',en:'Test'};
+    next.announcements=['playspace-update-2.4.1','playspace-update-2.4.10','news'].map(id=>({
+      id,title:copy,body:copy,startsAt:'2026-01-01',endsAt:'2027-01-01',
+    }));
+    remote.applyRemote(next);
+    expect(remote.remoteSnapshot().announcements.map(item=>item.id)).toEqual(['playspace-update-2.4.10','news']);
+    expect(next.announcements).toHaveLength(3);
+  });
   it('applies verified data without overwriting the user language',async()=>{
     const remote=await import('./remote');const i18n=await import('./i18n');
     const next=structuredClone(remote.remoteSnapshot());

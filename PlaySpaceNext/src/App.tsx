@@ -22,6 +22,7 @@ import {AtmosphereSettings} from './AtmosphereSettings';
 import {LiveDesignSettings,useDesignChannel,useThemeArt} from './LiveDesign';
 import {AnalyticsConsent,AnalyticsSettings,useAnalytics} from './AnalyticsPrivacy';
 import {actionTracker} from './analytics';
+import {UpdateProvider} from './AppUpdater';
 
 const NativeTools=lazy(()=>import('./NativeTools').then(module=>({default:module.NativeTools})));
 
@@ -355,6 +356,7 @@ export function App(){
       </div>
     </aside>
     <div className="main-shell">
+      <UpdateProvider ready={ready} offline={prefs.OfflineMode===true} playing={activity.playing}>
       <main ref={content} className={libraryHome?'library-page':'workspace-page'} key={page}>
         <RemoteAnnouncements/>
         {(error||notice||busy)&&<div role={error?'alert':'status'} className={`notice launcher-notice ${error?'error':'launcher-toast'}`}>
@@ -465,6 +467,7 @@ export function App(){
             disabled={disabled||item.requiresGame&&!game} onOpen={()=>tool(item.id)}/>)}
           {!data.tools.length&&<div className="empty-state small"><Monitor size={28}/>{t('Инструменты доступны в приложении')}</div>}</div>}
       </main>
+      </UpdateProvider>
       <footer className="statusbar"><span>{busy?<LoaderCircle size={12} className="spin"/>:<span className="status-dot"/>}
         {busy||t(prefs.OfflineMode?'Офлайн-режим':page==='library'?'Библиотека готова':'Готово')}</span><span>{countGames(data.games.length)} · PlaySpace {version}</span></footer>
     </div>

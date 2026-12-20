@@ -22,7 +22,8 @@ export function useRemote(){return useSyncExternalStore(fn=>{listeners.add(fn);r
 export function remoteSnapshot(){return snapshot;}
 export function enabled(id:string){return snapshot.config.features[id]!==false;}
 export function applyRemote(next:RemoteView){
-  snapshot=next;
+  // This signed fallback is for launchers without startup checks (through 2.4.0).
+  snapshot={...next,announcements:next.announcements.filter(item=>item.id!=='playspace-update-2.4.1')};
   setRemoteTranslations(next.translations);
   document.documentElement.style.setProperty('--remote-accent',next.config.branding.accent);
   listeners.forEach(fn=>fn());

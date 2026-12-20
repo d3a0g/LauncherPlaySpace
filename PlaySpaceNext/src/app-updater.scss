@@ -1,0 +1,31 @@
+.redesign-shell .app-update-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 11px 16px;
+  border-radius: var(--ps-panel-radius) var(--ps-panel-radius) 0 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--playspace-accent) 32%, transparent);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--playspace-accent) 14%, var(--ps-panel)), var(--ps-panel));
+
+  > svg { color: var(--playspace-accent); }
+  .app-update-copy {
+    display: grid;
+    gap: 3px;
+    flex: 1 1 265px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    strong { font-size: 14px; }
+    span { color: var(--ps-muted); font-size: 12px; }
+  }
+}
+.app-update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-update-settings .app-update-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 28vh;
+  overflow: auto;
+  line-height: 1.5;
+  color: var(--ps-muted);
+}

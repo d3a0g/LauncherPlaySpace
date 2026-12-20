@@ -108,7 +108,7 @@ export function NativeTools({id,title,games,selectedId,onSelect,onClose,onChange
             DownloadLimitBytesPerSecond:Math.max(0,Number(form.speed??0))*1048576,OfflineMode:!!form.OfflineMode
           }}))}</div>
         </>},
-        {id:'updates',title:'Обновления',labels:['Проверить обновления','Версия PlaySpace'],content:<AppUpdater execute={execute}/>},
+        {id:'updates',title:'Обновления',labels:['Проверить обновления','Версия PlaySpace'],content:<AppUpdater/>},
         {id:'privacy',title:'Локальные данные',labels:['Конфиденциальность','Аналитика и диагностика','Статистика использования','Отчёты об ошибках','Выбрать папку'],content:
           <div className="native-actions">{action('Выбрать папку',()=>void execute('open_folder',{target:'profile'}))}
             {action('Аналитика и диагностика',onPrivacy)}</div>},

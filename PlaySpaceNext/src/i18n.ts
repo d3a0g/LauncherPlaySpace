@@ -12,6 +12,7 @@ export function currentLanguage(){return language;}
 document.documentElement.lang=language;
 const en:Record<string,string>={
   ...redesignStrings,
+  'Обновления':'Updates',
   'Производительность':'Performance',
   'Показания оборудования, история FPS и бенчмарки.':'Hardware readings, FPS history and benchmarks.',
   'Проверка Windows, запуска игр и управляемых файлов.':'Check Windows, game launches and managed files.',
