@@ -5,6 +5,7 @@
 | Задача | Руководства |
 | --- | --- |
 | Установить, импортировать или обновить | [Установка и импорт](2.0/INSTALLATION.md) · [Обновления](2.0/UPDATES.md) |
+| Перейти с 2.4.0 и настроить статистику | [Что нового в 2.4.1](releases/2.4.1.md) · [Состав данных и удаление](2.4.1/PRIVACY_POLICY_RU.md) · [Privacy policy](2.4.1/PRIVACY_POLICY_EN.md) |
 | Установить моды | [Мастерская](2.0/MODS.md) |
 | Записать сессию или проверить сбой | [Руководство 2.4](2.4/USER_GUIDE.md) · [Performance](2.4/PERFORMANCE.md) · [Doctor](2.4/DOCTOR.md) |
 | Сменить тему или опубликовать оформление | [Atmosphere](redesign/ATMOSPHERE_SYSTEM.md) · [Архитектура Live Design](redesign/LIVE_DESIGN_ARCHITECTURE.md) · [Публикация оформления](LIVE_DESIGN_PUBLISHING.md) |

@@ -1,6 +1,6 @@
 # Privacy in PlaySpace Analytics 2.4.1
 
-**Draft for review before publication.** This document describes the planned launcher, official website and private dashboard. The production server and Telegram sign-in require separate verification before launch. The final policy and the contact for privacy inquiries have not yet been published.
+**Revised December 20, 2026.** This policy covers optional statistics in PlaySpace 2.4.1 and on the [official website](https://d3a0g.github.io/playspace-site/en/), as well as administrator access to the private dashboard. Contact [PlaySpace support](https://t.me/PlaySpaceSupport_bot) about data use or deletion.
 
 [Русский](PRIVACY_POLICY_RU.md)
 
@@ -46,7 +46,7 @@ If the server rejects an invalid entry, the client splits the batch and skips th
 
 ## Website and downloads
 
-Open “Site analytics” at the bottom of the official website when this feature is configured. After you agree, the site counts visits, download clicks and clicks leading to the installer. Your browser classifies UTM tags or a referring domain into allowed categories. Only the action type, source category and campaign code are sent. The analytics request omits full URLs, raw query parameters, the referring page address, visitor IDs and cookies. The server increments a counter for that UTC minute.
+Open “Site analytics” at the bottom of the official website. After you agree, the site counts visits, download clicks and clicks leading to the installer. Your browser classifies UTM tags or a referring domain into allowed categories. Only the action type, source category and campaign code are sent. The analytics request omits full URLs, raw query parameters, the referring page address, visitor IDs and cookies. The server increments a counter for that UTC minute.
 
 Your choice stays in local browser storage until changed or cleared. Source and campaign categories are stored for the tab session. Selecting “Decline” stops new submissions and clears those categories in the current tab. Earlier counts have no individual visitor record that could be removed separately.
 
@@ -54,7 +54,7 @@ GitHub Pages hosts the website. GitHub provides public download counters for ins
 
 ## Data access and Telegram
 
-- Requests to the production analytics server use HTTPS. Network infrastructure processes the IP address during a connection. The API limits request rates with temporary in-memory codes. The analytics database does not store IP addresses. Hosting providers and external services may keep their own technical logs.
+- The launcher and the website send statistics to the PlaySpace server at `https://31.77.77.13`. The launcher uses `/api/v1/events` and the website uses `/api/v1/web`. Network infrastructure processes the IP address during a connection. The API limits request rates with temporary in-memory codes. The analytics database does not store IP addresses. Hosting providers and external services may keep their own technical logs.
 - The private dashboard is for the owner and authorized administrators. The dashboard and exports present aggregate metrics. The active database and its backups also contain individual pseudonymous events. Access to these files must be restricted on the server.
 - The production dashboard requires sign-in through `@PlaySpaceSupport_bot` with an authorized role. A separate Cloudflare Worker uses a Telegram ID to verify access and stores a mapping to a random alias in D1. The dashboard receives the alias and the owner or administrator role. It does not receive the Telegram ID or name during this sign-in. The alias is checked for current access on every request for protected data. These records are separate from launcher installations.
 - The sign-in link includes a random challenge. The `__Host-pslogin` cookie binds this request to the browser. The site stores a hash of the cookie value, the challenge, its expiry time, a retry counter and, when needed, the alias. The eight-digit code from the bot goes to the Worker for verification. The code can be used once within five minutes of starting sign-in. Expired requests are rejected immediately. The dashboard cleans expired entries at the next sign-in attempt and daily. Never share the code or link.
@@ -72,8 +72,8 @@ GitHub Pages hosts the website. GitHub provides public download counters for ins
 | Revocation marker after deletion | A server-derived code with no original events is retained for 120 days to reject late uploads. |
 | Backups of the active database | Daily. Rotation retains up to seven recent backups no older than seven days. |
 
-A background job runs cleanup daily. An interruption can delay cleanup and backup rotation. Deletion does not rewrite existing backups. Restoring a backup requires applying up-to-date deletion records. Previously exported summaries and delivered messages are not recalled automatically. Retention for the separate sign-in service and external logs must be confirmed before launch.
+A background job runs cleanup daily. An interruption can delay cleanup and backup rotation. Deletion does not rewrite existing backups. Restoring a backup requires applying up-to-date deletion records. Previously exported summaries and delivered messages are not recalled automatically. The table covers PlaySpace’s analytics database. External services set their own retention periods for technical logs.
 
-## Before publication
+## Questions about your data
 
-The owner must identify the responsible operator and a verified privacy contact, confirm hosting arrangements, recipients and retention, check the production settings, obtain legal review and publish both language versions with an effective date. This draft does not confirm that collection has launched.
+If you cannot change a preference or delete data, message [@PlaySpaceSupport_bot](https://t.me/PlaySpaceSupport_bot) privately. Describe where the issue occurred, the launcher or browser version, and what happened. Keep your deletion key, profile files, sign-in links, and one-time codes private.
