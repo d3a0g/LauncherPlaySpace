@@ -1,5 +1,10 @@
-"""Run with PlaySpace Analytics' venv and backend as cwd. No external service."""
+"""Run with PlaySpace Analytics' venv and backend as cwd. No external service.
 
+python path/to/fastapi_e2e.py <Rust test executable> [--https]
+HTTPS uses a temporary CA and an IP-only server certificate, never system trust.
+"""
+
+import argparse
 import os
 import secrets
 import socket
@@ -16,7 +21,67 @@ from alembic.config import Config
 from argon2 import PasswordHasher
 
 
-def run(binary: Path) -> None:
+def loopback_tls(root: Path) -> dict[str, str]:
+    from datetime import UTC, datetime, timedelta
+    from ipaddress import ip_address
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    # The issuer key never leaves memory. All files are unique to this run.
+    issuer = ec.generate_private_key(ec.SECP256R1())
+    server = ec.generate_private_key(ec.SECP256R1())
+    ca = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PlaySpace local test CA")])
+    now = datetime.now(UTC)
+
+    def certificate(name, key, *, is_ca):
+        return (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(ca)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5))
+            .not_valid_after(now + timedelta(minutes=30))
+            .add_extension(
+                x509.BasicConstraints(ca=is_ca, path_length=0 if is_ca else None),
+                critical=True,
+            )
+        )
+
+    root_cert = certificate(ca, issuer, is_ca=True).sign(issuer, hashes.SHA256())
+    leaf = (
+        certificate(
+            x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Loopback test only")]),
+            server,
+            is_ca=False,
+        )
+        .add_extension(
+            x509.SubjectAlternativeName([x509.IPAddress(ip_address("127.0.0.1"))]),
+            critical=False,
+        )
+        .add_extension(
+            x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False
+        )
+        .sign(issuer, hashes.SHA256())
+    )
+    pem = serialization.Encoding.PEM
+    (root / "ca.pem").write_bytes(root_cert.public_bytes(pem))
+    (root / "server.pem").write_bytes(leaf.public_bytes(pem))
+    (root / "server.key").write_bytes(
+        server.private_bytes(
+            pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
+    return {
+        "ssl_keyfile": str(root / "server.key"),
+        "ssl_certfile": str(root / "server.pem"),
+    }
+
+
+def run(binary: Path, https: bool) -> None:
     with (
         tempfile.TemporaryDirectory(prefix="ps-native-fastapi-") as tmp,
         socket.socket() as sock,
@@ -41,13 +106,39 @@ def run(binary: Path) -> None:
 
         assert DB_PATH.parent == Path(tmp).resolve() and ENV == "test"
         command.upgrade(Config("alembic.ini"), "head")
+        tls = loopback_tls(Path(tmp)) if https else {}
         # Count application body bytes only. Do not retain headers, URLs or content.
         posts: list[int] = []
         before_delete: list[int] = []
+        redirects: list[int] = []
+        unexpected = 0
 
         async def measured(scope, receive, send):
+            nonlocal unexpected
             if scope["type"] != "http":
                 return await app(scope, receive, send)
+            if scope["scheme"] != ("https" if https else "http"):
+                unexpected += 1
+            if scope["path"].startswith("/redirect-probe/"):
+                code = 307 if scope["method"] == "POST" else 308
+                redirects.append(code)
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": code,
+                        "headers": [(b"location", b"/unexpected-follow/")],
+                    }
+                )
+                return await send({"type": "http.response.body", "body": b""})
+            if not scope["path"].startswith("/api/v1/") or scope["method"] not in (
+                "POST",
+                "DELETE",
+            ):
+                unexpected += 1
+                await send(
+                    {"type": "http.response.start", "status": 400, "headers": []}
+                )
+                return await send({"type": "http.response.body", "body": b""})
             if scope["method"] == "DELETE":
                 with engine.connect() as c:
                     before_delete.append(
@@ -67,7 +158,11 @@ def run(binary: Path) -> None:
 
         server = uvicorn.Server(
             uvicorn.Config(
-                measured, access_log=False, log_level="warning", proxy_headers=False
+                measured,
+                access_log=False,
+                log_level="warning",
+                proxy_headers=False,
+                **tls,
             )
         )
         thread = threading.Thread(
@@ -83,6 +178,9 @@ def run(binary: Path) -> None:
             for key in ("APP_SECRET", "ADMIN_PASSWORD_HASH", "ADMIN_USERNAME"):
                 child.pop(key, None)
             child["PLAYSPACE_TEST_INGEST_PORT"] = str(port)
+            child.pop("PLAYSPACE_TEST_INGEST_CA", None)
+            if https:
+                child["PLAYSPACE_TEST_INGEST_CA"] = str(Path(tmp) / "ca.pem")
             subprocess.run(
                 [
                     str(binary),
@@ -96,6 +194,12 @@ def run(binary: Path) -> None:
                 timeout=60,
             )
             with engine.connect() as c:
+                assert unexpected == 0
+                assert redirects == ([307, 308] if https else [])
+                if https:
+                    print(
+                        "HTTPS via IPv4 SAN 127.0.0.1, POST 307 and DELETE 308 not followed"
+                    )
                 # Two repeated batches, five split probes, two conflicts
                 # and one replay after DELETE.
                 assert before_delete == [43] and len(posts) == 12
@@ -117,4 +221,8 @@ def run(binary: Path) -> None:
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--https", action="store_true")
+    args = parser.parse_args()
+    run(args.binary.resolve(), args.https)

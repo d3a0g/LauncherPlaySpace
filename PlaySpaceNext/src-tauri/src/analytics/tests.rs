@@ -84,6 +84,110 @@ fn configuring_a_server_never_replays_local_only_events() {
 }
 
 #[test]
+fn release_ipv4_default_port_and_strict_endpoint_spelling() {
+    // RFC 5737 documentation address, used only for parsing. No connection.
+    let expected = "https://192.0.2.31/api/v1/";
+    for base in [
+        "https://192.0.2.31",
+        "https://192.0.2.31:443",
+        "https://192.0.2.31/",
+        "https://192.0.2.31:443/api/v1",
+        expected,
+    ] {
+        let net = Transport::new(base, false).unwrap();
+        assert_eq!(net.endpoint.as_str(), expected);
+        assert_eq!(net.endpoint.port_or_known_default(), Some(443));
+        assert_eq!(
+            net.endpoint.join("events").unwrap().as_str(),
+            format!("{expected}events")
+        );
+        assert_eq!(
+            net.destination(),
+            Transport::new(expected, false).unwrap().destination()
+        );
+    }
+    assert!(Transport::new("https://example.test:8443", false).is_some());
+    for invalid in [
+        "http://192.0.2.31",
+        "http://127.0.0.1:8080",
+        "http://localhost",
+        "https://token@192.0.2.31",
+        "https://:token@192.0.2.31",
+        "https://@192.0.2.31",
+        "https://192.0.2.31?token=redacted",
+        "https://192.0.2.31/api/v1/#token",
+        "https://192.0.2.31/secret/../api/v1",
+        "https://192.0.2.31/%2e%2e/",
+        "https://192.0.2.31:0",
+        "https://192.0.2.31:",
+        "https://192.0.2.31:65536",
+        "https://192.0.2.999",
+        "https://192.0.2.031",
+        "https://192.543",
+        "https://0xc000021f",
+        "https://3221226015",
+        "https://%31%39%32.0.2.31",
+        "https://192.0.2.31.",
+        "https://192.0.\n2.31",
+        " https://192.0.2.31",
+        "https://192.0.2.31 ",
+        r"https:\\192.0.2.31",
+        "https://-bad.example",
+        "https://bad_.example",
+        "https://broken..example",
+        "https:///",
+    ] {
+        assert!(Transport::new(invalid, false).is_none(), "{invalid:?}");
+    }
+}
+
+fn tls_negative_checks(net: &Transport, ids: &[model::Id], packet: &Value, id: &model::Identity) {
+    let mut untrusted = net.clone();
+    untrusted.test_ca = None;
+    let mut wrong_name = net.clone();
+    wrong_name.endpoint.set_host(Some("localhost")).unwrap();
+    for (transport, cause) in [
+        (untrusted, "UnknownIssuer"),
+        (wrong_name, "NotValidForName"),
+    ] {
+        let err = tauri::async_runtime::block_on(async {
+            transport
+                .client()
+                .unwrap()
+                .get(transport.endpoint.clone())
+                .send()
+                .await
+        })
+        .unwrap_err();
+        assert!(
+            err.is_connect() && format!("{err:?}").contains(cause),
+            "expected rustls {cause}"
+        );
+        assert_eq!(
+            tauri::async_runtime::block_on(transport.post(packet, ids.len())),
+            Receipt::Retry
+        );
+        assert!(matches!(
+            tauri::async_runtime::block_on(transport.delete(id)),
+            Err(UNAVAILABLE)
+        ));
+        println!("TLS {cause}: connection refused before HTTP, POST and DELETE blocked");
+    }
+    // Loopback fixture replies 307 to POST and 308 to DELETE. Neither may
+    // be followed, even on the same origin with a valid certificate.
+    let mut redirects = net.clone();
+    redirects.endpoint.set_path("/redirect-probe/");
+    assert_eq!(
+        tauri::async_runtime::block_on(redirects.post(packet, ids.len())),
+        Receipt::Retry
+    );
+    assert!(matches!(
+        tauri::async_runtime::block_on(redirects.delete(id)),
+        Err(UNAVAILABLE)
+    ));
+}
+
+#[test]
 #[ignore = "requires an isolated PlaySpace Analytics test API on localhost"]
 fn fastapi_end_to_end() {
     let port = std::env::var("PLAYSPACE_TEST_INGEST_PORT")
@@ -91,8 +195,13 @@ fn fastapi_end_to_end() {
         .parse::<u16>()
         .unwrap();
     assert!(port > 1024 && !(8841..=8843).contains(&port));
-    let url = format!("http://127.0.0.1:{port}");
-    let net = Transport::new(&url, true).unwrap();
+    let net = if let Some(path) = std::env::var_os("PLAYSPACE_TEST_INGEST_CA") {
+        let mut net = Transport::new(&format!("https://127.0.0.1:{port}"), false).unwrap();
+        net.test_ca = Some(reqwest::Certificate::from_pem(&fs::read(path).unwrap()).unwrap());
+        net
+    } else {
+        Transport::new(&format!("http://127.0.0.1:{port}"), true).unwrap()
+    };
     let dir = Temp::new();
     let mut w = Worker::open(
         dir.0.clone(),
@@ -154,6 +263,9 @@ fn fastapi_end_to_end() {
     }
     let mut names = std::collections::BTreeSet::new();
     let (first_ids, first) = w.data.batch().unwrap();
+    if net.test_ca.is_some() {
+        tls_negative_checks(&net, &first_ids, &first, w.data.identity.as_ref().unwrap());
+    }
     let mut n = 0;
     while let Some((ids, packet)) = w.data.batch() {
         n += ids.len();
