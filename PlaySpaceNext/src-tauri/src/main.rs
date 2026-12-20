@@ -88,7 +88,8 @@ async fn request(
         let scope = analytics::Scope::current();
         let args = payload.unwrap_or(json!({}));
         let result = updater::handle(app, &state.profile, &args).await;
-        if args["action"] == "install" && args["confirmed"] == true
+        if args["action"] == "install"
+            && args["confirmed"] == true
             && result.as_ref().is_err_and(|e| e != "Cancelled")
         {
             scope.failure(analytics::Fault::UpdaterInstall);
